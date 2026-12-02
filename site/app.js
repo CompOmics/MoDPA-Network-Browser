@@ -22,8 +22,7 @@
   const plural = (n, word) => `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DOI_URL = "https://doi.org/" + D.meta.doi;
-  const MAP_MIN_SITES = 5, MAP_MIN_LINKS = 3; // clusters and links drawn in the overview
-  const MOTIF_MIN = 10; // sites of one modification needed for a sequence motif
+  const MAP_MIN_SITES = 10, MAP_MIN_LINKS = 3; // clusters and links drawn in the overview
   const SVG_LIB = "https://cdn.jsdelivr.net/npm/cytoscape-svg@0.4.0/cytoscape-svg.js"; // GPL-3.0, fetched on demand
 
   // ---------------------------------------------------------------- colors and theme
@@ -42,12 +41,14 @@
   }
   const modColor = (m) => COLORS[m] || "#888";
   const dot = (m) => `<span class="dot" style="background:${modColor(m)}"></span>`;
+  // Labels carry the Unimod accession in brackets; wherever a modification is named, the accession follows the name.
+  const uid = (m) => `<span class="uid">[${m}]</span>`;
 
   // ---------------------------------------------------------------- state
   const T_MIN = Math.floor(D.meta.minScore * 100) / 100;
-  const DEF = { t: T_MIN, shell: true, max: 300, group: true, labels: true, pep: true, intra: true, hl: false, level: "site", labelBy: "gene" };
-  const state = Object.assign({ query: null, hidden: new Set(), selected: null, tab: "network", page: "",
-    motifMod: null, motifRef: "network", listText: "" }, DEF);
+  // collapse: one node per protein. loose: draw the sites without associations one by one.
+  const DEF = { t: T_MIN, shell: true, max: 300, group: true, labels: true, collapse: false, loose: false, pep: true, intra: true, hl: false, labelBy: "gene" };
+  const state = Object.assign({ query: null, hidden: new Set(), selected: null, tab: "network", page: "", listText: "" }, DEF);
   const opts = () => ({ t: state.t, shell: state.shell, max: state.max, hidden: state.hidden, pep: state.pep, intra: state.intra });
   let view = null, cy = null, mapCy = null, netHash = "", layoutSeed = 1;
 
@@ -141,7 +142,7 @@
     !(state.query.type === "site" && N[state.query.i].acc === acc); // the protein of the queried site has its own button
 
   // ---------------------------------------------------------------- query text
-  const sitePlain = (i) => `${gene(N[i].acc)} ${N[i].res}${N[i].pos}`;
+  const sitePlain = (i) => `${gene(N[i].acc)} ${siteLabel(N[i])}`;
   function queryText(q) {
     if (q.type === "protein") return q.accs.map(gene).join(", ");
     if (q.type === "site") return sitePlain(q.i);
@@ -163,7 +164,7 @@
     const q = state.query;
     const genes = (accs) => accs.slice(0, 4).map(gene).join("-") + (accs.length > 4 ? "-etc" : "");
     const name = q.type === "protein" ? genes(q.accs) : q.type === "list" ? "list-" + genes([...new Set(q.accs.concat(q.sites.map((i) => N[i].acc)))])
-      : q.type === "site" ? `${gene(N[q.i].acc)}-${N[q.i].res}${N[q.i].pos}-${MODSTYLE[N[q.i].mod].short}`
+      : q.type === "site" ? `${gene(N[q.i].acc)}-${N[q.i].res}${N[q.i].pos}-${N[q.i].mod}`
       : q.type === "mod" ? modName(q.mod) : "cluster" + q.cl;
     return "modpa_" + name.replace(/[^\w.-]+/g, "") + (state.t > T_MIN ? `_score${state.t.toFixed(2)}` : "");
   }
@@ -174,8 +175,7 @@
 
   // ---------------------------------------------------------------- cytoscape
   const hasCy = typeof cytoscape !== "undefined";
-  const hasFcose = hasCy && typeof cytoscapeFcose !== "undefined";
-  if (hasFcose) cytoscape.use(cytoscapeFcose);
+  if (hasCy && typeof cytoscapeFcose !== "undefined") cytoscape.use(cytoscapeFcose);
 
   // A node drawn as a pie of the modifications of a set of sites: one slice per hue of the legend.
   function pieStyle() {
@@ -194,6 +194,9 @@
   }
 
   function cyStyle() {
+    // Many edges on top of each other turn into a gray slab, so they become fainter as their number grows.
+    const drawn = cy ? cy.edges().length : 0;
+    const faint = Math.max(0.22, Math.min(0.75, 0.75 - 0.45 * Math.log10(Math.max(drawn, 300) / 300)));
     return [
       { selector: "node", style: {
         "background-color": "data(color)", width: 18, height: 18,
@@ -203,7 +206,7 @@
         "text-outline-color": COLORS.surface, "text-outline-width": 2, "min-zoomed-font-size": 6,
       } },
       { selector: "node.seed", style: { width: 24, height: 24, "border-width": 2.5, "border-color": COLORS.text } },
-      // Protein view: one node per protein.
+      // Collapsed proteins: one node per protein.
       { selector: "node.prot", style: Object.assign({ width: "data(size)", height: "data(size)", "font-size": 10 }, pieStyle()) },
       { selector: ":parent", style: {
         "background-color": COLORS.compound, "background-opacity": 1, "border-width": 1,
@@ -212,7 +215,7 @@
         "text-valign": "top", "text-halign": "center", "text-margin-y": -2, "text-outline-width": 0,
       } },
       { selector: "edge", style: {
-        width: `mapData(s, ${T_MIN}, 1, 0.8, 5)`, "line-color": COLORS.edge, opacity: 0.75, "curve-style": "haystack",
+        width: `mapData(s, ${T_MIN}, 1, 0.8, 5)`, "line-color": COLORS.edge, opacity: faint, "curve-style": "haystack",
       } },
       { selector: "edge.pep", style: { "line-style": "dashed", "curve-style": "straight" } },
       ...(state.hl ? [{ selector: "edge.known", style: { "line-color": COLORS.accent, opacity: 1 } }] : []),
@@ -223,9 +226,6 @@
     ];
   }
 
-  // fcose packs protein boxes poorly in large views, leaving empty boxes behind; group small views only.
-  const GROUP_MAX = 200;
-  const groupingOn = (v) => state.group && v.nodes.size <= GROUP_MAX;
   // An association that UniProtKB supports: the proteins interact, or the sites share an enzyme.
   const isKnown = (e) => e.ppi || !!e.enz;
 
@@ -249,20 +249,18 @@
     return { groups, pairs };
   }
 
+  // The elements follow the plan of the layout (layout.js): its units are sites, boxes of one protein, or proteins.
   function siteElements(v) {
-    const els = [], parents = new Set();
-    for (const i of v.nodes) {
-      const n = N[i];
-      const grouped = groupingOn(v) && v.prot.groups.get(n.acc).sites.length > 1;
-      if (grouped && !parents.has(n.acc)) {
-        parents.add(n.acc);
-        els.push({ data: { id: "p:" + n.acc, label: protLabel(n.acc) } });
+    const els = [];
+    for (const u of v.plan.units) {
+      if (u.box) els.push({ data: { id: u.id, label: protLabel(u.acc) } });
+      for (const i of u.members) {
+        const n = N[i];
+        els.push({
+          data: { id: "n" + i, idx: i, color: modColor(n.mod), label: u.box ? siteLabel(n) : fullLabel(n), parent: u.box ? u.id : undefined },
+          classes: v.seeds.has(i) ? "seed" : "",
+        });
       }
-      els.push({
-        data: { id: "n" + i, idx: i, color: modColor(n.mod), label: grouped ? siteLabel(n) : fullLabel(n),
-          parent: grouped ? "p:" + n.acc : undefined },
-        classes: v.seeds.has(i) ? "seed" : "",
-      });
     }
     for (const e of v.edges) {
       els.push({ data: { id: "e" + e.k, source: "n" + e.a, target: "n" + e.b, s: e.s },
@@ -271,35 +269,25 @@
     return els;
   }
   function proteinElements(v) {
-    const els = [];
-    for (const g of v.prot.groups.values()) {
-      els.push({ data: pieData({ id: "P:" + g.acc, label: protLabel(g.acc), color: COLORS.surface1,
-        size: Math.min(56, 22 + 6 * Math.sqrt(g.sites.length - 1)) }, g.sites), classes: g.seed ? "prot seed" : "prot" });
-    }
+    const els = v.plan.units.map((u) => ({ data: pieData({ id: u.id, label: protLabel(u.acc), color: COLORS.surface1, size: u.size }, u.members),
+      classes: v.prot.groups.get(u.acc).seed ? "prot seed" : "prot" }));
     for (const p of v.prot.pairs.values()) {
       els.push({ data: { id: "PE:" + p.key, source: "P:" + p.a, target: "P:" + p.b, s: p.edges[0].s },
         classes: p.edges.some(isKnown) ? "known" : "" });
     }
     return els;
   }
+  // Sites without any association in view are not drawn one by one: a button under the network counts them
+  // and lists them in the details panel.
+  const restLabel = (plan) => (plan.collapse ? `${plural(plan.rest.length, "protein")} without associations to other proteins`
+    : `${plural(plan.rest.length, "site")} without associations`);
+  function renderRest() {
+    const n = view ? view.plan.rest.length : 0;
+    $("rest").hidden = !n;
+    if (n) $("rest").textContent = `${restLabel(view.plan)} not drawn`;
+  }
+  $("rest").addEventListener("click", () => select("rest"));
 
-  function layoutOpts(n) {
-    if (hasFcose) {
-      return { name: "fcose", quality: n > 400 ? "draft" : "default", randomize: true, animate: false,
-        nodeRepulsion: 6000, idealEdgeLength: 55, edgeElasticity: 0.3, nestingFactor: 0.4,
-        nodeSeparation: 60, nodeDimensionsIncludeLabels: true, numIter: 4000, packComponents: true,
-        tilingPaddingVertical: 20, tilingPaddingHorizontal: 20, fit: true, padding: 30 };
-    }
-    return { name: "cose", animate: false, fit: true, padding: 30, nodeRepulsion: 8000 };
-  }
-  // Layouts start from random positions. A fixed seed gives the same picture for the same view, also to
-  // someone who opens a shared link. "Re-layout" moves on to the next seed.
-  function seeded(seed, run) {
-    const random = Math.random;
-    let s = seed >>> 0;
-    Math.random = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
-    try { run(); } finally { Math.random = random; }
-  }
   // Fit, but never zoom past 1.4x: a five-node view should not fill the screen with giant nodes.
   function fitView() {
     if (!cy) return;
@@ -307,10 +295,14 @@
     cy.fit(undefined, 30);
     if (cy.zoom() > 1.4) { cy.zoom(1.4); cy.center(); }
   }
+  // The same seed gives the same picture, also to someone who opens a shared link. "Re-layout" moves on to the next seed.
   function runLayout() {
-    const l = cy.layout(layoutOpts(cy.nodes().length));
-    l.one("layoutstop", fitView);
-    seeded(layoutSeed, () => l.run());
+    const plan = view.plan, pos = M.layout.arrange(plan.units, plan.links, layoutSeed);
+    cy.batch(() => {
+      if (plan.collapse) plan.units.forEach((u, k) => cy.getElementById(u.id).position(pos[k]));
+      else for (const [i, xy] of M.layout.place(plan, pos)) cy.getElementById("n" + i).position(xy);
+    });
+    fitView();
   }
 
   function render(push) {
@@ -318,7 +310,7 @@
     M.labelBy = state.labelBy;
     view = M.buildView(state.query, opts());
     view.prot = aggregate(view);
-    if (state.level === "site" && state.group && view.nodes.size > GROUP_MAX) view.notes.push(`Protein grouping is off above ${GROUP_MAX} sites.`);
+    view.plan = M.layout.plan(view, { group: state.group, collapse: state.collapse, loose: state.loose, labels: state.labels });
     $("welcome").hidden = true;
     $("viewbar").hidden = false;
     $("tooltip").hidden = true; // the element under the pointer is about to be replaced
@@ -327,11 +319,11 @@
         minZoom: 0.05, maxZoom: 4, boxSelectionEnabled: false });
       bindCy();
     }
-    const els = state.level === "protein" ? proteinElements(view) : siteElements(view);
+    const els = state.collapse ? proteinElements(view) : siteElements(view);
     cy.batch(() => { cy.elements().remove(); cy.add(els); });
     cy.style(cyStyle());
     // Track and notice change the canvas height, so draw them before the layout fits the view.
-    renderTitle(); renderNotice(); renderTrack();
+    renderTitle(); renderNotice(); renderTrack(); renderRest();
     cy.resize();
     layoutSeed = 1;
     runLayout();
@@ -342,13 +334,14 @@
 
   function selectionValid(id) {
     if (!id || !view) return false;
-    if (id.startsWith("PE:")) return state.level === "protein" && view.prot.pairs.has(id.slice(3));
-    if (id.startsWith("P:")) return state.level === "protein" && view.prot.groups.has(id.slice(2));
+    if (id === "rest") return view.plan.rest.length > 0;
+    if (id.startsWith("PE:")) return state.collapse && view.prot.pairs.has(id.slice(3));
+    if (id.startsWith("P:")) return state.collapse && view.prot.groups.has(id.slice(2));
     if (id[0] === "n") return view.nodes.has(+id.slice(1));
     return view.edges.includes(E[+id.slice(1)]);
   }
-  // The element of the network that stands for a selection: in the protein view, a site is shown by its protein.
-  const cyId = (id) => (state.level === "protein" && id[0] === "n" ? "P:" + N[+id.slice(1)].acc : id);
+  // The element of the network that stands for a selection: with collapsed proteins, a site is shown by its protein.
+  const cyId = (id) => (state.collapse && id[0] === "n" ? "P:" + N[+id.slice(1)].acc : id);
   function select(id) {
     state.selected = id;
     if (cy) { cy.elements().unselect(); if (id) cy.getElementById(cyId(id)).select(); }
@@ -416,7 +409,7 @@
     if (id[0] === "n") {
       const n = N[+id.slice(1)];
       return `<b>${esc(fullLabel(n))}</b><br>${esc(D.proteins[n.acc][1] || n.acc)}<br>` +
-        `${dot(n.mod)}${esc(modName(n.mod))} on ${n.res}${n.pos}` +
+        `${dot(n.mod)}${esc(modName(n.mod))} (Unimod ${n.mod}) on ${n.res}${n.pos}` +
         `<br><span class="muted">${n.acc} · cluster ${n.cl} · ${M.degree(n.i, opts())} edges ≥ ${state.t.toFixed(2)}<br>${esc(annLine(n))}</span>`;
     }
     const e = E[+id.slice(1)];
@@ -431,9 +424,8 @@
     return [
       { selector: "node", style: Object.assign({
         "background-color": COLORS.surface1, width: "data(size)", height: "data(size)",
-        "border-width": 1.5, "border-color": COLORS.surface1, label: "data(label)", "font-size": 10, color: COLORS.textMuted,
-        "text-valign": "bottom", "text-margin-y": 2, "text-outline-color": COLORS.surface, "text-outline-width": 2,
-        "min-zoomed-font-size": 7,
+        "border-width": 1.5, "border-color": COLORS.surface1, label: "data(label)", "font-size": "data(font)", color: COLORS.textMuted,
+        "text-valign": "bottom", "text-margin-y": 3, "text-outline-color": COLORS.surface, "text-outline-width": 2,
       }, pieStyle()) },
       { selector: "edge", style: { width: "mapData(w, 1.5, 10.5, 0.6, 7)", "line-color": COLORS.edge, opacity: 0.6, "curve-style": "haystack" } },
       { selector: ".faded", style: { opacity: 0.12 } },
@@ -442,26 +434,28 @@
   }
   function showMap() {
     if (!hasCy) return;
-    if (mapCy) { mapCy.resize(); mapCy.fit(undefined, 20); return; }
+    if (mapCy) { mapCy.resize(); mapCy.fit(undefined, 24); return; }
     const { clusters, links } = M.clusterMap(MAP_MIN_SITES, MAP_MIN_LINKS);
-    const rows = new Map(clusters.map((c) => [c.cl, c]));
-    const els = clusters.map((c) => ({ data: pieData({ id: "c" + c.cl, cl: c.cl, label: String(c.cl), size: 12 + 3.2 * Math.sqrt(c.sites) }, byCl.get(c.cl)) }))
+    const rows = new Map(clusters.map((c) => [c.cl, c])), index = new Map(clusters.map((c, k) => [c.cl, k]));
+    const size = (c) => 14 + 3.4 * Math.sqrt(c.sites), most = Math.log2(Math.max(2, ...links.map((l) => l.n)));
+    // Each unit leaves room for the label under its circle. Clusters with many associations between them lie close.
+    const units = clusters.map((c) => ({ w: Math.max(size(c), 78), h: size(c) + 30 }));
+    const joins = links.map((l) => ({ a: index.get(l.a), b: index.get(l.b), rank: l.n, len: 36 + 70 * (1 - Math.log2(l.n) / most) }));
+    const pos = M.layout.arrange(units, joins, 7);
+    const els = clusters.map((c, k) => ({ data: pieData({ id: "c" + c.cl, cl: c.cl, label: "Cluster " + c.cl, size: size(c), font: 11 }, byCl.get(c.cl)), position: pos[k] }))
       .concat(links.map((l) => ({ data: { id: `l${l.a}_${l.b}`, source: "c" + l.a, target: "c" + l.b, w: Math.log2(l.n), n: l.n, a: l.a, b: l.b } })));
     // The caption changes the height that is left for the map, so write it before the map measures its container.
     const shown = clusters.reduce((t, c) => t + c.sites, 0);
     $("map-caption").textContent = `The network at cluster level. Each circle is one of the ${clusters.length} clusters with at least ` +
       `${MAP_MIN_SITES} sites, which together hold ${Math.round((100 * shown) / N.length)}% of all sites. Its size follows the number of sites and ` +
       `its colors show the modifications. A line joins two clusters with at least ${MAP_MIN_LINKS} associations between them. Click a cluster to open it.`;
-    mapCy = cytoscape({ container: $("map"), elements: els, style: mapStyle(), wheelSensitivity: 0.25,
+    mapCy = cytoscape({ container: $("map"), elements: els, layout: { name: "preset" }, style: mapStyle(), wheelSensitivity: 0.25,
       minZoom: 0.2, maxZoom: 3, boxSelectionEnabled: false });
-    const layout = mapCy.layout(hasFcose
-      ? { name: "fcose", quality: "proof", randomize: true, animate: false, nodeRepulsion: 14000, idealEdgeLength: 95,
-        nodeSeparation: 90, nodeDimensionsIncludeLabels: true, numIter: 5000, packComponents: true, fit: true, padding: 20 }
-      : { name: "cose", animate: false, fit: true, padding: 20 });
-    seeded(7, () => layout.run());
-    mapCy.fit(undefined, 20);
+    // Labels keep one size on screen, whatever the zoom.
+    mapCy.on("zoom", () => mapCy.nodes().data("font", 11 / mapCy.zoom()));
+    mapCy.fit(undefined, 24);
     if (window.ResizeObserver) {
-      new ResizeObserver(() => { if (!$("welcome").hidden && !state.page) { mapCy.resize(); mapCy.fit(undefined, 20); } }).observe($("map"));
+      new ResizeObserver(() => { if (!$("welcome").hidden && !state.page) { mapCy.resize(); mapCy.fit(undefined, 24); } }).observe($("map"));
     }
     bindTip(mapCy, $("map"), (el) => {
       if (el.isEdge()) return `<b>Clusters ${el.data("a")} and ${el.data("b")}</b><br>${fmtInt(el.data("n"))} associations between them`;
@@ -492,7 +486,7 @@
     const counts = new Map(view ? M.composition(view.nodes) : []);
     $("legend").innerHTML = MOD_ORDER.filter((m) => byMod.has(m)).map((m) =>
       `<li><button type="button" data-mod="${m}" aria-pressed="${!state.hidden.has(m)}" title="Hide or show ${esc(modName(m))}">` +
-      `<span class="swatch" style="background:${modColor(m)}"></span><span class="name">${esc(modName(m))}</span>` +
+      `<span class="swatch" style="background:${modColor(m)}"></span><span class="name">${esc(modName(m))}</span>${uid(m)}` +
       `<span class="count">${fmtInt(view ? counts.get(m) || 0 : byMod.get(m).length)}</span></button></li>`).join("");
   }
   function modsChanged() { state.query ? render(false) : renderLegend(); }
@@ -589,7 +583,7 @@
     for (const g of $("track").querySelectorAll(".lolli")) g.classList.toggle("hi", on && +g.dataset.i === i);
     for (const a of $("track").querySelectorAll(".arc")) a.classList.toggle("hi", on && (+a.dataset.a === i || +a.dataset.b === i));
   }
-  const cyIdOfSite = (i) => (state.level === "protein" ? "P:" + N[i].acc : "n" + i);
+  const cyIdOfSite = (i) => (state.collapse ? "P:" + N[i].acc : "n" + i);
   function trackActivate(ev) {
     if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
     const arc = ev.target.closest(".arc"), g = ev.target.closest(".lolli");
@@ -626,13 +620,13 @@
       `<i style="flex:${c} 1 0;background:${modColor(m)}" title="${esc(modName(m))}: ${fmtInt(c)} (${((100 * c) / total).toFixed(c / total < 0.1 ? 1 : 0)}%)"></i>`).join("") + `</span>`;
   }
   function compList(comp) {
-    return `<ul class="comp-list">` + comp.map(([m, c]) => `<li>${dot(m)}${esc(modName(m))} ${fmtInt(c)}</li>`).join("") + `</ul>`;
+    return `<ul class="comp-list">` + comp.map(([m, c]) => `<li>${dot(m)}${esc(modName(m))} ${uid(m)} ${fmtInt(c)}</li>`).join("") + `</ul>`;
   }
   // Modifications of a set of sites next to their share in the whole network.
   function compTable(comp) {
     const total = comp.reduce((s, x) => s + x[1], 0);
     return `<table><thead><tr><th>Modification</th><th class="num">Sites</th><th class="num">Share</th><th class="num">In network</th></tr></thead><tbody>` +
-      comp.slice().sort((a, b) => b[1] - a[1]).map(([m, c]) => `<tr><td>${dot(m)}${esc(modName(m))}</td><td class="num">${fmtInt(c)}</td>` +
+      comp.slice().sort((a, b) => b[1] - a[1]).map(([m, c]) => `<tr><td>${dot(m)}${esc(modName(m))} ${uid(m)}</td><td class="num">${fmtInt(c)}</td>` +
         `<td class="num">${((100 * c) / total).toFixed(1)}%</td><td class="num">${((100 * byMod.get(m).length) / N.length).toFixed(1)}%</td></tr>`).join("") +
       `</tbody></table>`;
   }
@@ -657,78 +651,6 @@
   }
   const annShort = (n) => (n.known ? M.noteText(n.ann[0]) : n.ann.length ? "other: " + M.noteText(n.ann[0]) : "");
   const relation = (e) => [e.ppi ? "interaction partners" : "", e.enz ? "shared enzyme: " + e.enz : ""].filter(Boolean).join("; ");
-
-  // ---------------------------------------------------------------- sequence motif
-  const AA_CLASS = {};
-  for (const [cls, letters] of [["acid", "DE"], ["base", "KRH"], ["polar", "STYCG"], ["amide", "NQ"], ["hyd", "AVLIPWFM"]]) {
-    for (const aa of letters) AA_CLASS[aa] = cls;
-  }
-  const AA_KEY = `<ul class="aa-key"><li><i class="aa-acid"></i>acidic</li><li><i class="aa-base"></i>basic</li>` +
-    `<li><i class="aa-polar"></i>polar</li><li><i class="aa-amide"></i>amide</li><li><i class="aa-hyd"></i>hydrophobic</li></ul>`;
-  // Letters are stretched to the column width and scaled to their height; CAP is the cap height of Arial Bold at 100px.
-  function logoSvg(m) {
-    const W = 308, L = 34, T = 8, B = 16, plot = 120, CAP = 71.6, cw = (W - L - 2) / m.cols.length;
-    const up = Math.max(m.maxUp, 4), down = Math.max(m.maxDown, 4), k = plot / (up + down), zero = T + up * k, H = T + plot + B;
-    let letters = "", ticks = "";
-    const best = [];
-    m.cols.forEach((c, j) => {
-      const x = L + j * cw, where = c.p ? (c.p > 0 ? "+" : "") + c.p : "the modified residue";
-      const stack = (items, dir) => {
-        let y = zero;
-        for (const it of items) {
-          const h = it.d * k, bottom = dir > 0 ? y : y + h;
-          if (h >= 2) {
-            letters += `<text class="aa aa-${AA_CLASS[it.aa]}" font-size="100" textLength="${(cw - 1.5).toFixed(1)}" lengthAdjust="spacingAndGlyphs" ` +
-              `transform="translate(${(x + 0.75).toFixed(1)},${bottom.toFixed(1)}) scale(1,${(h / CAP).toFixed(3)})">` +
-              `<title>${it.aa} at ${where}: ${(100 * it.fs).toFixed(0)}% of these sites, ${(100 * it.fr).toFixed(0)}% in the reference</title>${it.aa}</text>`;
-          }
-          y += dir > 0 ? -h : h;
-        }
-      };
-      stack(c.up, 1);
-      stack(c.down, -1);
-      for (const it of c.up) best.push([it.d, `${it.aa} at ${where}`]);
-      ticks += `<text class="tick" x="${(x + cw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${c.p > 0 ? "+" + c.p : c.p}</text>`;
-    });
-    const label = best.length ? "Over-represented: " + best.sort((a, b) => b[0] - a[0]).slice(0, 5).map((b) => b[1]).join(", ") : "No residue is over-represented";
-    const mid = L + ((m.cols.length - 1) / 2) * cw;
-    return `<svg class="logo" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sequence motif. ${esc(label)}.">` +
-      `<rect class="centre" x="${mid.toFixed(1)}" y="${T}" width="${cw.toFixed(1)}" height="${plot}"/>` +
-      `<text class="tick mark" x="${(mid + cw / 2).toFixed(1)}" y="${(zero - 4).toFixed(1)}" text-anchor="middle">${esc(m.centre.filter((c) => c.fs >= 0.2).map((c) => c.aa).join("/"))}</text>` +
-      `<line class="axis" x1="${L}" x2="${W - 2}" y1="${zero.toFixed(1)}" y2="${zero.toFixed(1)}"/>` +
-      `<text class="tick" x="${L - 4}" y="${T + 8}" text-anchor="end">+${Math.round(up)}%</text>` +
-      `<text class="tick" x="${L - 4}" y="${(zero + 3).toFixed(1)}" text-anchor="end">0</text>` +
-      `<text class="tick" x="${L - 4}" y="${T + plot}" text-anchor="end">−${Math.round(down)}%</text>` +
-      letters + ticks +
-      (m.maxUp || m.maxDown ? "" : `<text class="tick" x="${(L + W) / 2}" y="${zero - 8}" text-anchor="middle">No residue differs significantly from the reference</text>`) +
-      `</svg>`;
-  }
-  // The motif of a cluster covers the whole cluster; the motif of any other view covers the sites in view.
-  function motifBlock() {
-    const q = state.query, sites = q.type === "cluster" ? byCl.get(q.cl) : [...view.nodes];
-    const options = M.composition(sites).filter(([, c]) => c >= MOTIF_MIN);
-    if (!options.length) return "";
-    const mod = options.some(([m]) => m === state.motifMod) ? state.motifMod : options.reduce((b, x) => (x[1] > b[1] ? x : b))[0];
-    const m = M.motif(sites, mod, state.motifRef);
-    const ref = state.motifRef === "network" ? `all ${fmtInt(m.nRef)} ${esc(modName(mod))} sites of the network` : "the reviewed human proteome";
-    const option = (value, text, on) => `<option value="${value}"${on ? " selected" : ""}>${text}</option>`;
-    return `<div id="motif"><h4>Sequence motif</h4><div class="motif-controls">` +
-      `<select id="motif-mod" aria-label="Modification of the motif">${options.map(([x, c]) => option(x, `${esc(modName(x))} (${c} sites)`, x === mod)).join("")}</select>` +
-      `<select id="motif-ref" aria-label="Reference of the motif">${option("network", "against the network", state.motifRef === "network")}` +
-      `${option("proteome", "against the proteome", state.motifRef === "proteome")}</select></div>` +
-      logoSvg(m) + AA_KEY +
-      `<p class="hint">${fmtInt(m.n)} ${esc(modName(mod))} sites on ${plural(m.proteins, "protein")} ${q.type === "cluster" ? "of cluster " + q.cl : "in view"}, compared with ${ref}. ` +
-      `A letter above the line is more frequent than in the reference and a letter below it less frequent; its height is the difference ` +
-      `in percentage points. Only differences with p &lt; 0.05 are drawn.</p>` +
-      `<p class="hint">Modified residue (position 0): ${m.centre.map((c) => `${c.aa} ${(100 * c.fs).toFixed(0)}%` +
-        (m.centre.length > 1 || c.fr < 0.995 ? ` (network ${(100 * c.fr).toFixed(0)}%)` : "")).join(", ")}.</p></div>`;
-  }
-  $("details").addEventListener("change", (ev) => {
-    if (ev.target.id === "motif-mod") state.motifMod = +ev.target.value;
-    else if (ev.target.id === "motif-ref") state.motifRef = ev.target.value;
-    else return;
-    $("motif").outerHTML = motifBlock(); // redraw in place; the panel keeps its scroll position
-  });
 
   // ---------------------------------------------------------------- sortable tables
   // spec: { cols: [{ key, label, num, get(row), html(row), text(row), cls }], rows, sort: { key, dir }, limit, attrs(row), note }
@@ -823,6 +745,7 @@
     const box = $("details"), s = state.selected;
     if (!view) box.innerHTML = datasetHtml();
     else if (!s) box.innerHTML = viewDetails();
+    else if (s === "rest") box.innerHTML = restDetails();
     else if (s.startsWith("PE:")) box.innerHTML = pairDetails(view.prot.pairs.get(s.slice(3)));
     else if (s.startsWith("P:")) box.innerHTML = proteinDetails(view.prot.groups.get(s.slice(2)));
     else if (s[0] === "n") box.innerHTML = nodeDetails(N[+s.slice(1)]);
@@ -912,6 +835,20 @@
       }).join("") + `</tbody></table>`;
   }
 
+  // The sites, or collapsed proteins, that the network does not draw because nothing in view is associated with them.
+  function restDetails() {
+    const plan = view.plan;
+    const rows = plan.collapse
+      ? plan.rest.map((acc) => `<tr class="link" data-prot="${acc}"><td>${esc(gene(acc))} <span class="chip">${acc}</span></td><td class="num">${view.prot.groups.get(acc).sites.length}</td></tr>`)
+      : plan.rest.map((i) => `<tr class="link" data-site="${i}"><td>${siteCell(N[i])}</td><td class="num">${adj[i].length}</td></tr>`);
+    return `<h3>${esc(restLabel(plan))}</h3>` +
+      `<p class="hint">${plan.collapse ? "These proteins are in view, but have no association with another protein" : "These sites match the query, but have no association"} ` +
+      `at the current settings. The network does not draw them one by one. Lower the score threshold to find their associations, ` +
+      `or tick <b>Draw unconnected sites</b> to draw them.</p>` +
+      `<table><thead><tr><th>${plan.collapse ? "Protein" : "Site"}</th><th class="num">${plan.collapse ? "Sites in view" : "Edges in network"}</th></tr></thead>` +
+      `<tbody>${rows.join("")}</tbody></table>`;
+  }
+
   // What UniProtKB knows about the sites and associations in view.
   function knownBlock() {
     const sites = [...view.nodes], known = view.edges.filter(isKnown);
@@ -945,7 +882,7 @@
           `<td class="num">${M.degree(i, opts())}</td></tr>`).join("") + `</tbody></table></details>` + extLinks(acc);
     }
     return head + (q.type !== "cluster" && comp.length ? `<h4>Modifications in view</h4>${compBar(comp)}${compList(comp)}` : "") +
-      motifBlock() + knownBlock() +
+      knownBlock() +
       `<h4>Most connected sites in view</h4><table><thead><tr><th>Site</th><th class="num">Edges in view</th></tr></thead><tbody>` +
       top.map((i) => `<tr class="link" data-sel="n${i}"><td>${siteCell(N[i])}</td><td class="num">${deg.get(i) || 0}</td></tr>`).join("") +
       `</tbody></table><h4>Proteins in view</h4><table><thead><tr><th>Protein</th><th class="num">Sites in view</th></tr></thead><tbody>` +
@@ -958,10 +895,10 @@
 
   const STATS = [["PTM sites", N.length], ["Associations", E.length], ["Proteins", byProt.size], ["Clusters", byCl.size]];
   function modsTable() {
-    return `<thead><tr><th>Modification</th><th>Label</th><th>Unimod</th><th>Residues</th><th class="num">Sites</th><th class="num">In UniProtKB</th></tr></thead><tbody>` +
+    return `<thead><tr><th>Modification</th><th>Unimod</th><th>Residues</th><th class="num">Sites</th><th class="num">In UniProtKB</th></tr></thead><tbody>` +
       MOD_ORDER.filter((m) => byMod.has(m)).map((m) => {
         const res = [...new Set(byMod.get(m).map((i) => N[i].res))].sort().join(", ");
-        return `<tr><td>${dot(m)}${esc(modName(m))}</td><td>${MODSTYLE[m].short}</td><td>${out(`https://www.unimod.org/modifications_view.php?editid1=${m}`, m)}</td>` +
+        return `<tr><td>${dot(m)}${esc(modName(m))}</td><td>${out(`https://www.unimod.org/modifications_view.php?editid1=${m}`, `[${m}]`)}</td>` +
           `<td>${res}</td><td class="num">${fmtInt(byMod.get(m).length)}</td><td class="num">${pct(M.knownCount(byMod.get(m)), byMod.get(m).length)}</td></tr>`;
       }).join("") + `</tbody>`;
   }
@@ -1016,12 +953,13 @@
   // What an exported image needs to stand on its own: title, settings, color legend and source.
   function caption() {
     const q = state.query;
-    const legend = M.composition(view.nodes).map(([m]) => ({ color: modColor(m), label: `${modName(m)} (${MODSTYLE[m].short})` }));
-    if (state.level === "site" && view.edges.some((e) => e.pep)) legend.push({ line: COLORS.textMuted, dash: true, label: "same tryptic peptide" });
+    const legend = M.composition(view.nodes).map(([m]) => ({ color: modColor(m), label: `${modName(m)} [${m}]` }));
+    if (!state.collapse && view.edges.some((e) => e.pep)) legend.push({ line: COLORS.textMuted, dash: true, label: "same tryptic peptide" });
     if (state.hl && view.edges.some(isKnown)) legend.push({ line: COLORS.accent, label: "known relation (UniProtKB)" });
     return {
       title: q.type === "site" ? fullLabel(N[q.i]) : q.type === "cluster" ? `Cluster ${q.cl}` : q.type === "list" ? "Custom list" : queryText(q),
-      sub: `${view.nodes.size} PTM sites · ${view.edges.length} associations · ${view.prot.groups.size} proteins · cosine similarity ≥ ${state.t.toFixed(2)}`,
+      sub: `${view.nodes.size} PTM sites · ${view.edges.length} associations · ${view.prot.groups.size} proteins · cosine similarity ≥ ${state.t.toFixed(2)}` +
+        (view.plan.rest.length ? ` · ${restLabel(view.plan)} not drawn` : ""),
       legend,
       foot: `MoDPA network ${D.meta.version} · ${DOI_URL} · CC BY 4.0`,
     };
@@ -1196,7 +1134,7 @@
       clusters: fmtInt(byCl.size), qmax: D.meta.qmax, minscore: D.meta.minScore.toFixed(2), missed: D.meta.missedCleavages,
       uniprot: D.uniprot.release, known: fmtInt(N.filter((n) => n.known).length), othermod: fmtInt(N.filter((n) => !n.known && n.ann.length).length),
       ppi: fmtInt(E.filter((e) => e.ppi).length), enzyme: fmtInt(E.filter((e) => e.enz).length),
-      mapsites: MAP_MIN_SITES, maplinks: MAP_MIN_LINKS, motifmin: MOTIF_MIN, window: D.meta.window };
+      mapsites: MAP_MIN_SITES, maplinks: MAP_MIN_LINKS, boxmax: M.layout.BOX_MAX };
     for (const el of document.querySelectorAll("[data-stat]")) el.textContent = stat[el.dataset.stat];
     for (const a of document.querySelectorAll("a[data-doi]")) { a.href = DOI_URL; a.textContent = a.hasAttribute("data-short") ? "Zenodo" : "doi:" + D.meta.doi; }
     for (const kind of ["nodes", "edges"]) {
@@ -1240,7 +1178,7 @@
   function goHome() {
     state.query = null; state.selected = null; view = null; netHash = "";
     if (cy) cy.elements().remove();
-    for (const id of ["viewbar", "track", "notice", "tableview", "tooltip"]) $(id).hidden = true;
+    for (const id of ["viewbar", "track", "notice", "tableview", "tooltip", "rest"]) $(id).hidden = true;
     $("welcome").hidden = false;
     $("nav-network").href = "#";
     input.value = "";
@@ -1249,9 +1187,9 @@
 
   function syncControls() {
     scoreEl.value = state.t; $("score-out").value = state.t.toFixed(2);
-    for (const id of ["shell", "group", "labels", "pep", "intra", "hl"]) $(id).checked = state[id];
-    $("maxnodes").value = String(state.max); $("level").value = state.level; $("labelby").value = state.labelBy;
-    $("group").disabled = state.level === "protein";
+    for (const id of ["shell", "group", "labels", "collapse", "loose", "pep", "intra", "hl"]) $(id).checked = state[id];
+    $("maxnodes").value = String(state.max); $("labelby").value = state.labelBy;
+    $("group").disabled = state.collapse;
     M.labelBy = state.labelBy;
     updateScoreHint();
   }
@@ -1264,15 +1202,14 @@
   });
   scoreEl.addEventListener("change", () => state.query && render(false));
   const bindCheck = (id) => $(id).addEventListener("change", (ev) => { state[id] = ev.target.checked; state.query && render(false); });
-  ["shell", "group", "pep", "intra"].forEach(bindCheck);
+  ["shell", "group", "loose", "pep", "intra"].forEach(bindCheck);
   // Labels and highlighting change the style only, so the layout stays as it is.
   for (const id of ["labels", "hl"]) {
     $(id).addEventListener("change", (ev) => { state[id] = ev.target.checked; if (cy) cy.style(cyStyle()); if (state.query) writeHash(false); });
   }
   $("maxnodes").addEventListener("change", (ev) => { state.max = +ev.target.value; state.query && render(false); });
-  $("level").addEventListener("change", (ev) => {
-    state.level = ev.target.value;
-    if (state.selected && state.selected.startsWith("P")) state.selected = null;
+  $("collapse").addEventListener("change", (ev) => {
+    state.collapse = ev.target.checked;
     syncControls();
     state.query && render(false);
   });
@@ -1298,7 +1235,8 @@
     if (!state.pep) p.set("pep", "0");
     if (!state.intra) p.set("intra", "0");
     if (state.hl) p.set("hl", "1");
-    if (state.level !== DEF.level) p.set("level", state.level);
+    if (state.collapse) p.set("collapse", "1");
+    if (state.loose) p.set("loose", "1");
     if (state.labelBy !== DEF.labelBy) p.set("lab", state.labelBy);
     if (state.hidden.size) p.set("hide", [...state.hidden].join(","));
     const h = p.toString(), same = location.hash.slice(1) === h;
@@ -1317,7 +1255,8 @@
     state.pep = p.get("pep") !== "0";
     state.intra = p.get("intra") !== "0";
     state.hl = p.get("hl") === "1";
-    state.level = p.get("level") === "protein" ? "protein" : "site";
+    state.collapse = p.get("collapse") === "1";
+    state.loose = p.get("loose") === "1";
     state.labelBy = p.get("lab") === "acc" ? "acc" : "gene";
     state.hidden = new Set((p.get("hide") || "").split(",").filter(Boolean).map(Number).filter((m) => MODSTYLE[m]));
     syncControls();

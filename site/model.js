@@ -9,8 +9,9 @@
 
   // ---------------------------------------------------------------- modifications
   // Colour follows the modification, in the fixed categorical order of the validated palette.
-  // The methyl family shares one hue; its members differ by label (me1/me2/me3).
+  // The methyl family shares one hue; its members differ by their Unimod accession in the label.
   // Succinyl has three sites and folds into "other" rather than adding a ninth hue.
+  // short: prefix that the search accepts before a site (pS15, acK9). Labels show the Unimod accession instead.
   const MODSTYLE = {
     21: { v: "--mod-phospho", short: "p" },
     1: { v: "--mod-acetyl", short: "ac" },
@@ -61,7 +62,7 @@
   M.labelBy = "gene"; // "gene" or "acc"; set by the UI
   const gene = (acc) => D.proteins[acc][0];
   const protLabel = (acc) => (M.labelBy === "acc" ? acc : gene(acc));
-  const siteLabel = (n) => `${MODSTYLE[n.mod].short}${n.res}${n.pos}`;
+  const siteLabel = (n) => `${n.res}${n.pos} [${n.mod}]`; // residue, position and Unimod accession: S392 [21]
   const fullLabel = (n) => `${protLabel(n.acc)} ${siteLabel(n)}`;
 
   // ---------------------------------------------------------------- search
@@ -80,13 +81,14 @@
     SUGG.push({ kind: "cluster", label: `Cluster ${cl}`, keys: [`CLUSTER ${cl}`], sub: `${l.length} sites`, q: { type: "cluster", cl } });
   }
 
-  // Sites written as a protein, an optional modification prefix, an optional residue and a position:
-  // "TP53 S392", "EGFR pY1172", "tp53-392". One residue can carry two modifications, hence a list.
+  // Sites written as a protein, an optional residue, a position and an optional Unimod accession in brackets:
+  // "TP53 S392", "TP53 S392 [21]", "tp53-392". A modification prefix is accepted too: "EGFR pY1172".
+  // One residue can carry two modifications, hence a list.
   function matchSites(up) {
-    const m = up.match(/^(\S+?)[\s_:|-]+([A-Z0-9]*?)([A-Z])?(\d+)$/);
+    const m = up.match(/^(\S+?)[\s_:|-]+([A-Z0-9]*?)([A-Z])?(\d+)(?:\s*\[(?:UNIMOD:)?(\d+)\])?$/);
     if (!m || !resolve(m[1]).length) return [];
-    return resolve(m[1]).flatMap((acc) => byProt.get(acc)).filter((i) => N[i].pos === +m[4] &&
-      (!m[3] || N[i].res === m[3]) && (!m[2] || MODSTYLE[N[i].mod].short.toUpperCase() === m[2]));
+    return resolve(m[1]).flatMap((acc) => byProt.get(acc)).filter((i) => N[i].pos === +m[4] && (!m[3] || N[i].res === m[3]) &&
+      (!m[2] || MODSTYLE[N[i].mod].short.toUpperCase() === m[2]) && (!m[5] || N[i].mod === +m[5]));
   }
   // One entry of a list: a node ID, a protein or a site. Returns { accs, sites }, or null if not in the network.
   function resolveEntry(text) {
@@ -291,57 +293,6 @@
     return { clusters, links };
   }
 
-  // ---------------------------------------------------------------- sequence motif
-  // Amino acids that are over- or under-represented around a set of sites, per window position, in the
-  // manner of iceLogo (Colaert et al., Nat Methods 2009): the difference in frequency between the set and
-  // a reference, kept where |z| >= 1.96 with z = (f_set - f_ref) / sqrt(f_ref (1 - f_ref) / n).
-  // reference "network": all sites of the network with the same modification, per position.
-  // reference "proteome": amino acid frequencies of the reviewed human proteome.
-  // The modified residue itself is reported apart (centre): it differs by construction and would dwarf its flanks.
-  const AA = "ACDEFGHIKLMNPQRSTVWY", WIN = D.meta.window, Z_MIN = 1.96;
-  function positionCounts(sites) {
-    const counts = Array.from({ length: 2 * WIN + 1 }, () => ({})), n = new Array(2 * WIN + 1).fill(0);
-    for (const i of sites) {
-      const w = N[i].win;
-      for (let p = 0; p < w.length; p++) {
-        if (w[p] === "_") continue; // beyond a protein terminus
-        counts[p][w[p]] = (counts[p][w[p]] || 0) + 1;
-        n[p]++;
-      }
-    }
-    return { counts, n };
-  }
-  const networkRef = new Map();
-  function motif(sites, mod, reference) {
-    const set = [...sites].filter((i) => N[i].mod === mod && N[i].win);
-    const s = positionCounts(set);
-    if (reference === "network" && !networkRef.has(mod)) networkRef.set(mod, positionCounts(byMod.get(mod)));
-    const r = reference === "network" ? networkRef.get(mod) : null;
-    const cols = [];
-    let maxUp = 0, maxDown = 0;
-    for (let p = 0; p <= 2 * WIN; p++) {
-      const up = [], down = [];
-      if (s.n[p] && p !== WIN) for (const aa of AA) {
-        const fs = (s.counts[p][aa] || 0) / s.n[p];
-        const fr = r ? (r.counts[p][aa] || 0) / r.n[p] : D.meta.aaFreq[aa];
-        if (!fr || fr >= 1) continue;
-        const z = (fs - fr) / Math.sqrt((fr * (1 - fr)) / s.n[p]);
-        if (Math.abs(z) >= Z_MIN) (fs > fr ? up : down).push({ aa, d: 100 * Math.abs(fs - fr), fs, fr, z });
-      }
-      up.sort((a, b) => a.d - b.d); // smallest next to the axis, largest at the far end
-      down.sort((a, b) => a.d - b.d);
-      maxUp = Math.max(maxUp, up.reduce((t, x) => t + x.d, 0));
-      maxDown = Math.max(maxDown, down.reduce((t, x) => t + x.d, 0));
-      cols.push({ p: p - WIN, up, down });
-    }
-    // Residues that carry the modification in the set, with their share in the set and in the network.
-    const all = positionCounts(byMod.get(mod));
-    const centre = Object.keys(s.counts[WIN]).map((aa) => ({ aa, fs: s.counts[WIN][aa] / s.n[WIN], fr: (all.counts[WIN][aa] || 0) / all.n[WIN] }))
-      .sort((a, b) => b.fs - a.fs);
-    return { n: set.length, proteins: new Set(set.map((i) => N[i].acc)).size, nRef: r ? byMod.get(mod).length : null,
-      cols, maxUp, maxDown, centre };
-  }
-
   // ---------------------------------------------------------------- records for tables and downloads
   // Columns are defined once, in scripts/build_data.py, and match site/data/downloads/*.tsv.
   const NODE_COLS = D.columns.nodes.map((c) => c[0]);
@@ -363,7 +314,7 @@
   Object.assign(M, {
     MODSTYLE, MOD_ORDER, modName, N, E, adj, other, scoreRank, noteText, byProt, byMod, byCl, byGene, byId, resolve,
     gene, protLabel, siteLabel, fullLabel, parseQuery, parseList, suggestions, edgeOk, degree, seedsFor, buildView,
-    sharedPartners, composition, topGenes, knownCount, clusterTable, proteinTable, clusterMap, motif, AA,
+    sharedPartners, composition, topGenes, knownCount, clusterTable, proteinTable, clusterMap,
     NODE_COLS, EDGE_COLS, nodeRecord, edgeRecord,
   });
 })();

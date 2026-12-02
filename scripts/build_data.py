@@ -26,7 +26,7 @@ import gzip
 import json
 import math
 import re
-from collections import Counter, defaultdict
+from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -39,7 +39,6 @@ WINDOW = 7  # residues shown on each side of the modified residue
 MISSED_CLEAVAGES = 2
 DATA_LICENSE = "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
 ZENODO_DOI = "10.5281/zenodo.18310674"
-AMINO_ACIDS = "ACDEFGHIKLMNPQRSTVWY"
 
 # Unimod ID -> display name. Names follow N-runs-per-ptm.csv.gz, as documented in
 # MoDPAv1.0/4-PTM-pairs-annotation/scripts/_common.py; 535 is the LRGG ubiquitin remnant.
@@ -114,35 +113,26 @@ EDGE_COLUMNS = [
 
 
 def read_fasta(path, wanted):
-    """Read a UniProt FASTA.
-
-    Returns {accession: (gene, protein_name, sequence)} for the wanted accessions, and the amino acid
-    counts over all reviewed (sp|) entries, which serve as the proteome background of the sequence motifs.
-    """
+    """Return {accession: (gene, protein_name, sequence)} for the wanted accessions of a UniProt FASTA."""
     opener = gzip.open if str(path).endswith(".gz") else open
-    head = re.compile(r"^>(\w+)\|([^|]+)\|\S+\s+(.*?)\s+OS=")
+    head = re.compile(r"^>\w+\|([^|]+)\|\S+\s+(.*?)\s+OS=")
     gene_re = re.compile(r"\sGN=(\S+)")
     out, acc, gene, name, seq = {}, None, "", "", []
-    reviewed, composition = False, Counter()
     with opener(path, "rt") as fh:
         for line in fh:
             if line.startswith(">"):
                 if acc:
                     out[acc] = (gene, name, "".join(seq))
                 m = head.match(line)
-                reviewed = bool(m) and m.group(1) == "sp"
-                acc = m.group(2) if m and m.group(2) in wanted else None
+                acc = m.group(1) if m and m.group(1) in wanted else None
                 if acc:
                     g = gene_re.search(line)
-                    gene, name, seq = (g.group(1) if g else ""), m.group(3), []
-            else:
-                if reviewed:
-                    composition.update(line.strip())
-                if acc:
-                    seq.append(line.strip())
+                    gene, name, seq = (g.group(1) if g else ""), m.group(2), []
+            elif acc:
+                seq.append(line.strip())
     if acc:
         out[acc] = (gene, name, "".join(seq))
-    return out, composition
+    return out
 
 
 FEATURE = re.compile(r'(?:MOD_RES|CROSSLNK) (\S+?); /note="([^"]*)"(?:; /evidence="([^"]*)")?')
@@ -281,7 +271,7 @@ def main():
     names = sorted(set(edges.nodeA) | set(edges.nodeB),
                    key=lambda s: (s.split("|")[0], int(s.split("|")[1]), s))
     index = {n: i for i, n in enumerate(names)}
-    fasta, composition = read_fasta(a.fasta, {n.split("|")[0] for n in names})
+    fasta = read_fasta(a.fasta, {n.split("|")[0] for n in names})
     features, partners = read_uniprot(a.uniprot)
 
     proteins, nodes, cuts, mismatches = {}, [], {}, []
@@ -338,7 +328,6 @@ def main():
     out = Path(a.out)
     (out / "downloads").mkdir(parents=True, exist_ok=True)
     n_clusters = len({n[4] for n in nodes})
-    total = sum(composition[aa] for aa in AMINO_ACIDS)
     meta = {
         "version": a.version,
         "built": date.today().isoformat(),
@@ -347,8 +336,6 @@ def main():
         "window": WINDOW,
         "missedCleavages": MISSED_CLEAVAGES,
         "doi": ZENODO_DOI,
-        # Amino acid frequencies of the reviewed human proteome: the background of the sequence motifs.
-        "aaFreq": {aa: round(composition[aa] / total, 5) for aa in AMINO_ACIDS},
     }
     bundle = {"meta": meta, "mods": {str(k): v for k, v in UNIMOD.items()},
               "columns": {"nodes": NODE_COLUMNS, "edges": EDGE_COLUMNS},

@@ -22,16 +22,21 @@ variational autoencoder latent vectors, q < 0.05). The analysis that produces th
 - **Compare with UniProtKB.** Each site shows the modified residue annotation of UniProtKB, and each
   association shows whether the two proteins are known interaction partners or whether the two sites
   share a modifying enzyme.
-- **Sequence motifs.** For a cluster or a view, a sequence logo in the manner of iceLogo shows the
-  amino acids that are over- or under-represented around the modified residue.
-- **Switch** between a view with one node per PTM site and a view with one node per protein. For a
-  single protein, the sites are drawn along the sequence, with arcs between associated sites.
+- **Collapse** the sites of each protein into one node. For a single protein, the sites are drawn
+  along the sequence, with arcs between associated sites.
 - **Read the data** behind each view in sortable tables, and browse all clusters and proteins.
 - **Download** each view as tab-separated files, as GraphML for Cytoscape, or as a PNG or SVG image
   with a legend, and download the complete network.
 
-The address of a view records the query and the settings, and the layout of a view is reproducible,
-so a shared link shows the same picture.
+A node is labeled with its gene name, its residue and position, and the Unimod accession of its
+modification in square brackets: `TP53 S392 [21]`. The legend and the details panel name the
+modifications.
+
+The layout places a node by its strongest associations, keeps the sites of one protein together in
+a box, and packs separate parts of a network next to each other. Sites of a query without any
+association are counted on a button under the network instead of being drawn one by one. The address
+of a view records the query and the settings, and the layout of a view is reproducible, so a shared
+link shows the same picture.
 
 ## Data and license
 
@@ -86,16 +91,17 @@ fit on one tryptic peptide with at most two missed cleavages.
 partners of all reviewed human UniProtKB entries to `data/uniprot_human_reviewed_<release>.tsv.gz`.
 The build uses the most recent of these files. Run the script again to move to a newer release.
 
-`tests/test_model.js` checks the built data, the search, the subnetwork construction, the sequence
-motifs and the exports, and needs only Node.js. Among other things, it verifies that the exports of
-the browser are identical to the download files.
+`tests/test_model.js` checks the built data, the search, the subnetwork construction, the layout
+and the exports, and needs only Node.js. Among other things, it verifies that the exports of the
+browser are identical to the download files.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `site/index.html`, `site/style.css` | Page structure, the About and Data pages, and styles |
-| `site/model.js` | Data model, search, subnetwork construction and sequence motifs (no DOM access) |
+| `site/model.js` | Data model, search and subnetwork construction (no DOM access) |
+| `site/layout.js` | Layout of a view: units, backbone, force layout, packing (no DOM access) |
 | `site/export.js` | TSV and GraphML export |
 | `site/app.js` | User interface |
 | `site/vendor/` | Third-party libraries (Cytoscape.js and the fCoSE layout, MIT license); see `VERSIONS.txt` |
@@ -112,9 +118,6 @@ If you use MoDPA, please cite:
 
 Massignani E, Tichshenko N, Velghe K, Martens L. MoDPA: Inferring Modification-dependent Protein
 Associations from Uniformly Reprocessed Mass Spectrometry. Manuscript submitted.
-
-The sequence logos follow iceLogo: Colaert N, Helsens K, Martens L, Vandekerckhove J, Gevaert K.
-Improved visualization of protein consensus sequences by iceLogo. Nature Methods 2009, 6:786-787.
 
 ## Contact
 

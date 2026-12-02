@@ -3,7 +3,7 @@
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const site = path.join(__dirname, "..", "site");
 global.window = {};
-for (const f of ["data/modpa-data.js", "model.js", "export.js"]) require(path.join(site, f));
+for (const f of ["data/modpa-data.js", "model.js", "export.js", "layout.js"]) require(path.join(site, f));
 const M = window.MoDPA, X = M.exp, { N, E } = M;
 const o = { t: 0, shell: true, max: 300, hidden: new Set(), pep: true, intra: true };
 const read = (f) => fs.readFileSync(path.join(site, "data", "downloads", f), "utf8").replace(/\r\n/g, "\n");
@@ -17,7 +17,6 @@ ok(E.every((e) => e.a !== e.b && e.q < M.D.meta.qmax && e.s >= M.D.meta.minScore
 ok(E.every((e) => !e.pep || e.intra) && E.every((e) => !e.ppi || !e.intra), "edge flags fit the proteins");
 ok(N.every((n) => !n.win || (n.win.length === 2 * M.D.meta.window + 1 && n.win[M.D.meta.window] === n.res)), "windows are centred on the site");
 ok(N.every((n) => !n.known || n.ann.length > 0), "a known site has an annotation");
-ok(Math.abs(Object.values(M.D.meta.aaFreq).reduce((a, b) => a + b, 0) - 1) < 1e-3, "proteome frequencies sum to 1");
 
 // ---- search: every site, protein and cluster is found under its own name
 const show = (q) => (!q ? null : q.type === "site" ? "site:" + N[q.i].id : q.type === "protein" ? "protein:" + q.accs
@@ -75,15 +74,49 @@ const e0 = E.find((e) => M.sharedPartners(e, o).length > 0);
 ok(M.sharedPartners(e0, o).every((x) => x.j !== e0.a && x.j !== e0.b), "shared partners exclude the pair");
 ok(M.scoreRank(E[0]) === 1 && M.scoreRank(E[E.length - 1]) === 0, "score rank");
 
-// ---- sequence motif
-const phospho = M.byMod.get(21);
-const whole = M.motif(phospho, 21, "network");
-ok(whole.n === phospho.length && whole.cols.every((c) => !c.up.length && !c.down.length), "a set equal to its reference has no motif");
-const sp = phospho.filter((i) => N[i].win[M.D.meta.window + 1] === "P"); // proline-directed sites
-const mo = M.motif(sp, 21, "network"), plus1 = mo.cols.find((c) => c.p === 1);
-ok(plus1.up.length === 1 && plus1.up[0].aa === "P" && plus1.up[0].fs === 1, "proline at +1 is recovered");
-ok(mo.cols.every((c) => c.up.concat(c.down).every((x) => Math.abs(x.z) >= 1.96 && x.d > 0)), "motif letters are significant");
-for (const ref of ["network", "proteome"]) ok(M.motif(sp, 21, ref).cols.find((c) => c.p === 0).up.length === 0, "the modified residue is not part of the logo");
-ok(Math.abs(mo.centre.reduce((t, c) => t + c.fs, 0) - 1) < 1e-9 && mo.centre.every((c) => "STY".includes(c.aa) && c.fr > 0), "modified residues of the set");
+// ---- layout: units, backbone and the sites of a box
+const L = M.layout, dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+for (let k = 1; k <= 40; k++) {
+  const sl = L.slots(k);
+  ok(sl.length === k && sl.every((a, i) => sl.every((b, j) => i === j || dist(a, b) > 0.8 * L.SPACING)), "slots keep their distance, k = " + k);
+}
+for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `${g1}, ${g2}`]) {
+  const view = M.buildView(M.parseQuery(text), Object.assign({}, o, { t: 0.7 }));
+  const withEdges = new Set(view.edges.flatMap((e) => [e.a, e.b]));
+  for (const mode of [{ group: true }, { group: false }, { group: true, loose: true }, { collapse: true }, { collapse: true, loose: true }]) {
+    const p = L.plan(view, Object.assign({ labels: true }, mode)), tag = `${text} ${JSON.stringify(mode)}`;
+    const members = p.units.flatMap((u) => u.members);
+    ok(new Set(members).size === members.length && members.every((i) => p.units[p.unitOf.get(i)].members.includes(i)), "each site is in one unit: " + tag);
+    if (mode.collapse) {
+      ok(p.units.every((u) => u.members.every((i) => M.N[i].acc === u.acc)) && p.rest.every((acc) => typeof acc === "string"), "collapsed units are proteins: " + tag);
+    } else {
+      ok(members.length + p.rest.length === view.nodes.size, "drawn and undrawn sites make the view: " + tag);
+      ok(p.rest.every((i) => !withEdges.has(i)) && (!view.edges.length || mode.loose || members.every((i) => withEdges.has(i))), "only unconnected sites are left out: " + tag);
+      ok(p.units.every((u) => !u.box || (mode.group && u.members.length >= 2 && u.members.length <= L.BOX_MAX)), "boxes hold 2 to BOX_MAX sites: " + tag);
+    }
+    ok(p.links.every((l) => l.a < l.b && l.n >= 1 && l.len > 0), "links join two different units: " + tag);
+    // The backbone keeps the connected components of the full set of links.
+    const comps = (links) => {
+      const root = p.units.map((_, i) => i), find = (i) => (root[i] === i ? i : (root[i] = find(root[i])));
+      for (const l of links) root[find(l.a)] = find(l.b);
+      return new Set(p.units.map((_, i) => find(i))).size;
+    };
+    const bb = L.backbone(p.units.length, p.links);
+    ok(comps(bb) === comps(p.links) && bb.length <= p.links.length, "the backbone keeps the components: " + tag);
+    // Sites of a box sit on distinct slots around the position of their unit.
+    const pos = p.units.map((u, k) => ({ x: 1000 * (k % 7), y: 1000 * Math.floor(k / 7) })), placed = L.place(p, pos);
+    ok(placed.size === members.length, "every drawn site gets a position: " + tag);
+    ok(p.units.every((u, k) => u.members.every((i) => dist(placed.get(i), pos[k]) <= L.extent(u.members.length) + 1e-6 || !u.box)), "sites stay in their box: " + tag);
+    // Overlapping units are pushed apart.
+    const heap = L.separate(p.units, p.units.map((u, k) => ({ x: 20 * (k % 17), y: 20 * Math.floor(k / 17) }))); // a crowded start
+    const overlap = (a, b, i, j) => Math.hypot((a.x - b.x) / ((p.units[i].w + p.units[j].w) / 2), (a.y - b.y) / ((p.units[i].h + p.units[j].h) / 2)) < 0.99;
+    ok(heap.every((a, i) => heap.every((b, j) => j <= i || !overlap(a, b, i, j))), "no overlapping units after separation: " + tag);
+    // Packing moves whole components and leaves no two of them on top of each other.
+    const packed = L.pack(p.units, p.links, pos);
+    ok(p.links.every((l) => Math.abs(dist(packed[l.a], packed[l.b]) - dist(pos[l.a], pos[l.b])) < 1e-6), "packing keeps the shape of a component: " + tag);
+    ok(packed.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)), "packed positions are finite: " + tag);
+    ok(p.units.every((u) => !u.box || new Set(u.members.map((i) => `${placed.get(i).x.toFixed(2)},${placed.get(i).y.toFixed(2)}`)).size === u.members.length), "sites of a box do not coincide: " + tag);
+  }
+}
 
 console.log(`${checks} checks passed (${N.length} sites, ${E.length} edges).`);

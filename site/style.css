@@ -269,6 +269,13 @@ button, input, select { font: inherit; color: inherit; }
 .menu-body small { color: var(--text-muted); }
 
 .tableview { position: absolute; inset: 0; z-index: 5; overflow: auto; background: var(--surface-1); }
+/* Count of the sites that the network does not draw. */
+.rest {
+  position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 4; max-width: calc(100% - 24px);
+  border: 1px dashed var(--text-muted); border-radius: 999px; background: var(--surface-1); color: var(--text-secondary);
+  padding: 4px 14px; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rest:hover { color: var(--text-primary); border-style: solid; }
 .tableview .hint { padding: 6px 12px; margin: 0; }
 table.dt { width: 100%; border-collapse: collapse; font-size: 13px; }
 table.dt th { position: sticky; top: 0; z-index: 1; background: var(--surface-1); text-align: left; padding: 0; box-shadow: inset 0 -1px 0 var(--border); white-space: nowrap; }
@@ -341,29 +348,9 @@ table.plain code { font-size: 12.5px; }
 .noscript { margin: 0; padding: 12px 16px; background: var(--surface-2); }
 kbd { font: inherit; font-size: 12px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface-1); }
 
-/* ---------------------------------------------------------------- sequence motif */
-.motif-controls { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
-.motif-controls select { padding: 2px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-0); font-size: 12px; max-width: 100%; }
-.logo { display: block; width: 100%; height: auto; }
-.logo .aa { font-family: Arial, Helvetica, sans-serif; font-weight: 700; }
-.logo .axis { stroke: var(--border); stroke-width: 1; }
-.logo .centre { fill: var(--surface-2); }
-.logo .tick { fill: var(--text-muted); font-size: 9px; }
-.logo .mark { font-size: 11px; font-weight: 700; }
 .fold { margin: 2px 0 10px; }
 .fold > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); font-weight: 700; padding: 4px 0; }
-.aa-acid { fill: var(--mod-hne); }
-.aa-base { fill: var(--mod-phospho); }
-.aa-polar { fill: var(--mod-carboxy); }
-.aa-amide { fill: var(--mod-deamidated); }
-.aa-hyd { fill: var(--text-primary); }
-.aa-key { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 11px; color: var(--text-secondary); }
-.aa-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
-.aa-key .aa-acid { background: var(--mod-hne); }
-.aa-key .aa-base { background: var(--mod-phospho); }
-.aa-key .aa-polar { background: var(--mod-carboxy); }
-.aa-key .aa-amide { background: var(--mod-deamidated); }
-.aa-key .aa-hyd { background: var(--text-primary); }
+.uid { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* ---------------------------------------------------------------- arcs of the protein track, annotations */
 .track .arc { fill: none; stroke: var(--edge); opacity: .55; cursor: pointer; }

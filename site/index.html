@@ -54,12 +54,6 @@
     </section>
     <section>
       <h2>Display</h2>
-      <label class="field">Show
-        <select id="level">
-          <option value="site" selected>PTM sites</option>
-          <option value="protein">Proteins</option>
-        </select>
-      </label>
       <label class="field">Protein label
         <select id="labelby">
           <option value="gene" selected>Gene name</option>
@@ -68,6 +62,8 @@
       </label>
       <label class="check"><input id="group" type="checkbox" checked> Group sites by protein</label>
       <label class="check"><input id="labels" type="checkbox" checked> Show labels</label>
+      <label class="check"><input id="collapse" type="checkbox"> Collapse proteins</label>
+      <label class="check"><input id="loose" type="checkbox"> Draw unconnected sites</label>
     </section>
     <section>
       <h2>Edges</h2>
@@ -117,6 +113,7 @@
     <div id="notice" class="notice" hidden></div>
     <div class="canvas">
       <div id="cy" class="cy"></div>
+      <button id="rest" type="button" class="rest" title="List the sites that are not drawn" hidden></button>
       <div id="tableview" class="tableview" hidden></div>
     </div>
     <div id="welcome" class="welcome">
@@ -262,8 +259,9 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
     <h2>Reading the network</h2>
     <dl class="defs">
       <dt>Node</dt>
-      <dd>A PTM event. The color gives the modification, and the label gives the gene name, a modification prefix,
-          the residue and the position: <i>TP53 pS392</i> is phosphorylated serine 392 of TP53.</dd>
+      <dd>A PTM event. The color gives the modification, and the label gives the gene name, the residue with its position,
+          and the Unimod accession of the modification in square brackets: <i>TP53 S392 [21]</i> is serine 392 of TP53 with
+          modification 21 of Unimod, which is phosphorylation. The legend and the details panel name every modification.</dd>
       <dt>Edge</dt>
       <dd>An association between two PTM events. The width of an edge follows its score.</dd>
       <dt>Score</dt>
@@ -274,9 +272,18 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
           quantified from the same spectra, so their association can reflect shared measurement as well as co-regulation.</dd>
       <dt>First-shell partners</dt>
       <dd>The PTM events that are directly associated with the events of the query. Larger nodes with a dark border match the query itself.</dd>
-      <dt>Protein view</dt>
-      <dd>Under <i>Display</i>, the network can be drawn with one node per protein. Each node is then a pie chart of the
-          modifications of its sites, and an edge joins two proteins with at least one association between their sites.</dd>
+      <dt>Protein box</dt>
+      <dd>A box holds the sites of one protein. A protein with more than <span data-stat="boxmax"></span> sites in view gets no box,
+          so that its sites can follow their own associations.</dd>
+      <dt>Collapsed proteins</dt>
+      <dd>With <i>Collapse proteins</i> under <i>Display</i>, the network is drawn with one node per protein. Each node is then a pie
+          chart of the modifications of its sites, and an edge joins two proteins with at least one association between their sites.</dd>
+      <dt>Unconnected sites</dt>
+      <dd>Sites that match the query but have no association at the current settings are not drawn one by one. A button at the
+          bottom of the network view gives their number, and a click on it lists them. <i>Draw unconnected sites</i> under <i>Display</i> draws them.</dd>
+      <dt>Layout</dt>
+      <dd>The position of a node follows its strongest associations: the three strongest of every site or box, and the associations
+          that keep the network in one piece. Weaker associations are drawn, but do not pull on the layout.</dd>
       <dt>Cluster</dt>
       <dd>A group of PTM events that are more densely associated with each other than with the rest of the network.</dd>
       <dt>Overview</dt>
@@ -305,17 +312,6 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
     <p>A missing annotation does not make a site doubtful, because UniProtKB covers phosphorylation far better than the other
        modifications. A different modification on the same residue can indicate a second modification of that residue,
        or a modification that was assigned to the wrong mass.</p>
-
-    <h2>Sequence motifs</h2>
-    <p>For a cluster or a view with at least <span data-stat="motifmin"></span> sites of one modification, the browser draws the amino
-       acids around the modified residue as a sequence logo, with <span data-stat="window"></span> residues on each side. The logo follows the iceLogo
-       method (Colaert <i>et al.</i>, Nature Methods 2009,
-       <a href="https://doi.org/10.1038/nmeth1109-786" target="_blank" rel="noopener">doi:10.1038/nmeth1109-786</a>): the height of a
-       letter is the difference between the frequency of an amino acid in the set and its frequency in a reference, and only
-       differences with p &lt; 0.05 are drawn (z-test per position, without correction for multiple testing). The reference
-       is either all sites of the same modification in the network, which shows what distinguishes the set, or the reviewed
-       human proteome, which shows the general sequence context of the modification. Sites that lie close together on one
-       protein share part of their sequence windows and are counted separately.</p>
 
     <h2>Using the browser</h2>
     <ul>
@@ -416,6 +412,7 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
 <script src="data/modpa-data.js"></script>
 <script src="model.js"></script>
 <script src="export.js"></script>
+<script src="layout.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
