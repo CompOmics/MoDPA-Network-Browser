@@ -4,71 +4,131 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MoDPA Network Browser</title>
+<meta name="description" content="MoDPA: a network of associations between post-translational modification events, inferred from public mass spectrometry data. Search, browse and download the network.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M8 9 24 13 13 25Z' fill='none' stroke='%239a9890' stroke-width='2'/%3E%3Ccircle cx='8' cy='9' r='5' fill='%232a78d6'/%3E%3Ccircle cx='24' cy='13' r='5' fill='%23eb6834'/%3E%3Ccircle cx='13' cy='25' r='5' fill='%231baf7a'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<noscript><p class="noscript">The MoDPA Network Browser needs JavaScript. The network is also available as plain files:
+  <a href="data/downloads/modpa-nodes.tsv">modpa-nodes.tsv</a>, <a href="data/downloads/modpa-edges.tsv">modpa-edges.tsv</a>
+  and <a href="data/downloads/README.txt">README.txt</a>.</p></noscript>
 <header class="topbar">
-  <a class="brand" href="#" id="home-link">MoDPA <span>PTM association network</span></a>
+  <a class="brand" href="#" id="home-link" title="Start page">MoDPA <span>PTM association network</span></a>
   <div class="search">
     <input id="search" type="search" autocomplete="off" spellcheck="false"
-           placeholder="Gene, UniProt accession, site (TP53 S15), modification or cluster 12"
+           placeholder="Gene, UniProt accession, site (TP53 S392), several proteins (EGFR, SHC1), modification or cluster 12"
            aria-label="Search the network" aria-autocomplete="list" aria-controls="suggest">
+    <button id="list-open" type="button" title="Query a list of proteins or sites">List</button>
     <ul id="suggest" role="listbox" hidden></ul>
   </div>
+  <nav class="nav" aria-label="Sections">
+    <a href="#" id="nav-network" data-page="">Network</a>
+    <a href="#browse" data-page="browse">Browse</a>
+    <a href="#data" data-page="data">Data</a>
+    <a href="#about" data-page="about">About</a>
+    <a href="https://github.com/CompOmics/MoDPA-Network-Browser" target="_blank" rel="noopener">GitHub</a>
+    <button id="theme" type="button" title="Switch between light and dark" aria-label="Switch between light and dark">&#9680;</button>
+  </nav>
 </header>
 
-<main class="layout">
+<main>
+<div class="layout" id="view-network">
   <aside class="panel controls" aria-label="View settings">
     <section>
       <h2>Score threshold</h2>
+      <div id="hist" class="hist" aria-hidden="true"></div>
       <div class="slider-row">
-        <input id="score" type="range" min="0.60" max="1.00" step="0.01" value="0.60" aria-label="Minimum score">
+        <input id="score" type="range" min="0.60" max="1.00" step="0.01" value="0.60" aria-label="Minimum cosine similarity">
         <output id="score-out">0.60</output>
       </div>
       <p class="hint" id="score-hint"></p>
     </section>
     <section>
-      <h2>Neighbours</h2>
+      <h2>Neighbors</h2>
       <label class="check"><input id="shell" type="checkbox" checked> Add first-shell partners</label>
       <label class="field">Max nodes
-        <select id="maxnodes">
-          <option>100</option><option selected>300</option><option>600</option><option>1000</option>
-        </select>
+        <input id="maxnodes" type="number" step="10" value="300" list="maxnodes-choices" inputmode="numeric">
       </label>
+      <datalist id="maxnodes-choices"><option value="100"></option><option value="300"></option><option value="600"></option><option value="1000"></option></datalist>
+      <p class="hint">Any number from <span data-stat="minnodes"></span> to <span data-stat="maxnodes"></span>. When more sites match,
+         the query sites with the most associations are kept, and then the partners with the strongest association to them.
+         No site is picked at random.</p>
     </section>
     <section>
       <h2>Display</h2>
+      <label class="field">Protein label
+        <select id="labelby">
+          <option value="gene" selected>Gene name</option>
+          <option value="acc">Accession</option>
+        </select>
+      </label>
       <label class="check"><input id="group" type="checkbox" checked> Group sites by protein</label>
       <label class="check"><input id="labels" type="checkbox" checked> Show labels</label>
-      <label class="check"><input id="artefacts" type="checkbox" checked> Show potential artefact edges</label>
-      <p class="hint">Potential artefacts (dashed) are same-modification pairs within 5 residues. The flag is a rough proximity rule, not evidence of a shared peptide.</p>
+      <label class="check"><input id="collapse" type="checkbox"> Collapse proteins</label>
+      <label class="check"><input id="loose" type="checkbox"> <span id="loose-label">Draw unconnected sites</span></label>
+      <p class="hint">Sites of the query that have no association at the current settings. Unless this is ticked, they are
+         not drawn, and a button under the network counts and lists them.</p>
     </section>
     <section>
-      <h2>Modification</h2>
+      <h2>Edges</h2>
+      <label class="check"><input id="intra" type="checkbox" checked> Within one protein</label>
+      <label class="check"><input id="pep" type="checkbox" checked> Same tryptic peptide (dashed)</label>
+      <p class="hint">Two sites that fit on one tryptic peptide can be quantified from the same spectra. Their association can reflect shared measurement as well as co-regulation.</p>
+      <label class="check"><input id="hl" type="checkbox"> Highlight known relations</label>
+      <p class="hint">Associations between proteins that interact, or between sites with a shared enzyme, according to UniProtKB.</p>
+    </section>
+    <section>
+      <h2 class="with-actions">Modification
+        <span><button type="button" class="mini" id="mods-all">All</button><button type="button" class="mini" id="mods-none">None</button></span>
+      </h2>
       <ul id="legend" class="legend"></ul>
     </section>
-    <section class="meta" id="meta"></section>
   </aside>
 
   <section class="stage" aria-label="Network">
-    <div class="viewbar">
-      <div id="view-title" class="view-title">No query</div>
+    <div class="viewbar" id="viewbar" hidden>
+      <div id="view-title" class="view-title"></div>
+      <div class="tabs" role="tablist" aria-label="View">
+        <button type="button" role="tab" data-tab="network" aria-selected="true">Network</button>
+        <button type="button" role="tab" data-tab="edges" aria-selected="false">Edges</button>
+        <button type="button" role="tab" data-tab="sites" aria-selected="false">Sites</button>
+      </div>
       <div class="viewbar-actions">
-        <button id="fit" type="button" title="Fit network to view">Fit</button>
+        <button id="fit" type="button" title="Fit the network to the view">Fit</button>
         <button id="relayout" type="button" title="Run the layout again">Re-layout</button>
-        <button id="png" type="button">PNG</button>
-        <button id="svg" type="button">SVG</button>
-        <button id="csv" type="button">CSV</button>
+        <button id="link" type="button" title="Copy a link to this view">Copy link</button>
+        <details class="menu" id="download-menu">
+          <summary>Download</summary>
+          <div class="menu-body">
+            <h3>Data in this view</h3>
+            <button type="button" data-dl="edges">Edges <small>.tsv</small></button>
+            <button type="button" data-dl="sites">Sites <small>.tsv</small></button>
+            <button type="button" data-dl="graphml">Network for Cytoscape <small>.graphml</small></button>
+            <h3>Image</h3>
+            <button type="button" data-dl="png">PNG with legend <small>.png</small></button>
+            <button type="button" data-dl="svg" id="dl-svg">Vector image <small>.svg</small></button>
+            <h3>Full network</h3>
+            <a href="#data">All sites and edges</a>
+          </div>
+        </details>
       </div>
     </div>
     <div id="track" class="track" hidden></div>
     <div id="notice" class="notice" hidden></div>
-    <div id="cy" class="cy"></div>
+    <div class="canvas">
+      <div id="cy" class="cy"></div>
+      <button id="rest" type="button" class="rest" title="List the sites that are not drawn" hidden></button>
+      <div id="tableview" class="tableview" hidden></div>
+    </div>
     <div id="welcome" class="welcome">
-      <h1>Browse PTM associations</h1>
-      <p>Search a protein to see all its modified sites and their partners, a single site,
-         a modification type, or a Leiden cluster.</p>
+      <h1>Browse associations between protein modifications</h1>
+      <p>MoDPA links post-translational modification sites whose occupancy changes together across public
+         mass spectrometry experiments. Search a protein, a site, several proteins, a modification or a cluster,
+         or start from the overview below.</p>
       <div id="examples" class="examples"></div>
+      <div id="map" class="map" role="img" aria-label="Overview of the network with one circle per cluster"></div>
+      <p class="hint" id="map-caption"></p>
+      <p class="welcome-links"><a href="#browse">Browse clusters and proteins</a> · <a href="#data">Download the network</a> · <a href="#about">How the network was built</a></p>
     </div>
     <div id="tooltip" class="tooltip" hidden></div>
   </section>
@@ -76,14 +136,295 @@
   <aside class="panel details" aria-label="Details">
     <div id="details"></div>
   </aside>
+</div>
+
+<section class="page" id="page-browse" hidden aria-label="Browse">
+  <div class="page-inner wide">
+    <h1>Browse the network</h1>
+    <p class="lead">Every cluster and every protein of the network. Click a column header to sort, and a row to open it in the network view.</p>
+    <div class="browse-bar">
+      <div class="tabs" role="tablist" aria-label="Table">
+        <button type="button" role="tab" data-browse="clusters" aria-selected="true">Clusters</button>
+        <button type="button" role="tab" data-browse="proteins" aria-selected="false">Proteins</button>
+      </div>
+      <input id="browse-filter" type="search" placeholder="Filter by gene, accession, protein name or modification" aria-label="Filter the table">
+      <span id="browse-count" class="hint"></span>
+      <button id="browse-download" type="button" class="dl">Download table (.tsv)</button>
+    </div>
+    <div id="browse-table" class="tablewrap"></div>
+  </div>
+</section>
+
+<section class="page" id="page-data" hidden aria-label="Data and downloads">
+  <div class="page-inner">
+    <h1>Data and downloads</h1>
+    <p class="lead">The complete MoDPA network is available here as plain files, and every view in the browser can be
+       downloaded as data. The data are distributed under the
+       <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Creative Commons Attribution 4.0 International license (CC BY 4.0)</a>.</p>
+
+    <h2>Full network</h2>
+    <p>Network version <b data-stat="version"></b>: <span data-stat="sites"></span> PTM sites on <span data-stat="proteins"></span> proteins,
+       <span data-stat="edges"></span> associations and <span data-stat="clusters"></span> Leiden clusters.</p>
+    <ul class="downloads">
+      <li><a class="dl" href="data/downloads/modpa-nodes.tsv" download>modpa-nodes.tsv</a>
+          <span>One row per PTM site: protein, position, residue, modification, sequence window, cluster and degree.</span></li>
+      <li><a class="dl" href="data/downloads/modpa-edges.tsv" download>modpa-edges.tsv</a>
+          <span>One row per association: the two PTM sites, cosine similarity, q-value and same-protein annotations.</span></li>
+      <li><button class="dl" type="button" id="dl-full-graphml">modpa-network.graphml</button>
+          <span>The same network with all node and edge attributes, for Cytoscape, Gephi, igraph or NetworkX.</span></li>
+      <li><a class="dl" href="data/downloads/README.txt" target="_blank" rel="noopener">README.txt</a>
+          <span>Description of the files and columns, version and license.</span></li>
+    </ul>
+    <p id="data-urls" class="hint" hidden></p>
+    <p>The summary tables of all clusters and all proteins can be downloaded from the <a href="#browse">Browse</a> page.</p>
+
+    <h2>Archive, code and source data</h2>
+    <p>The data and the analysis code are archived on Zenodo
+       (<a data-doi target="_blank" rel="noopener"></a>). The analysis code is developed at
+       <a href="https://github.com/CompOmics/MoDPAv1.0" target="_blank" rel="noopener">github.com/CompOmics/MoDPAv1.0</a>
+       and the code of this browser at
+       <a href="https://github.com/CompOmics/MoDPA-Network-Browser" target="_blank" rel="noopener">github.com/CompOmics/MoDPA-Network-Browser</a>,
+       both under the Apache License 2.0. The mass spectrometry data that were reprocessed are public data sets of the
+       <a href="https://www.ebi.ac.uk/pride/" target="_blank" rel="noopener">PRIDE</a> repository.</p>
+
+    <h2>Subnetworks</h2>
+    <p>The <b>Download</b> menu above each network view writes the data of that view: the edges and the sites as
+       tab-separated files with the columns described below, and the subnetwork as a GraphML file. The <b>Edges</b> and
+       <b>Sites</b> tabs show the same tables in the browser. A view holds the sites that match the query and, when
+       first-shell partners are on, their partners above the score threshold, up to the chosen maximum number of nodes.</p>
+
+    <h2>Columns</h2>
+    <h3>modpa-nodes.tsv</h3>
+    <div class="tablewrap"><table class="plain" id="cols-nodes"></table></div>
+    <h3>modpa-edges.tsv</h3>
+    <div class="tablewrap"><table class="plain" id="cols-edges"></table></div>
+
+    <h2>Annotations from UniProtKB</h2>
+    <p>The columns <code>uniprot_annotation</code>, <code>uniprot_same_modification</code>, <code>known_interaction</code> and
+       <code>shared_enzyme</code> come from UniProtKB/Swiss-Prot release <span data-stat="uniprot"></span>
+       (<a href="https://www.uniprot.org/" target="_blank" rel="noopener">uniprot.org</a>, CC BY 4.0). They are not part of the MoDPA
+       analysis. The <a href="#about">About</a> page explains them.</p>
+
+    <h2>Using the files</h2>
+    <p>Cytoscape: choose <i>File &gt; Import &gt; Network from File</i> and select the GraphML file. All columns become node and edge attributes.</p>
+    <pre><code># Python
+import pandas as pd
+nodes = pd.read_csv("modpa-nodes.tsv", sep="\t")
+edges = pd.read_csv("modpa-edges.tsv", sep="\t")
+
+import networkx as nx
+network = nx.read_graphml("modpa-network.graphml")</code></pre>
+    <pre><code># R
+nodes &lt;- read.delim("modpa-nodes.tsv")
+edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
+
+    <h2>Linking to the browser</h2>
+    <p>The address of every view is stable, so other resources can link to a protein, a site or a cluster.
+       Proteins are given as UniProt accessions and sites as node identifiers.</p>
+    <pre><code id="link-examples"></code></pre>
+
+    <h2>License and citation</h2>
+    <p>You may share and adapt the data for any purpose, provided that you give appropriate credit
+       (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>).
+       To give credit, cite the MoDPA publication listed on the <a href="#about">About</a> page and the Zenodo record.</p>
+  </div>
+</section>
+
+<section class="page" id="page-about" hidden aria-label="About">
+  <div class="page-inner">
+    <h1>About MoDPA</h1>
+    <p class="lead">MoDPA (Modification-Dependent Protein Associations) is a network of associations between
+       post-translational modification (PTM) events, inferred from public mass spectrometry data.</p>
+    <p>A PTM event is one modification on one residue of one protein, for example phosphorylation of serine 392 of TP53.
+       Two PTM events are associated when their occupancy profiles across many experiments are similar, which suggests
+       that the two modifications are regulated together. This browser shows the network one query at a time and gives
+       access to all underlying data.</p>
+    <p>For brevity, the browser calls a PTM event a site. A residue that carries two different modifications therefore
+       appears as two sites.</p>
+
+    <h2>How the network was built</h2>
+    <ol>
+      <li><b>Reprocessing.</b> Public human data sets from the PRIDE repository were searched with ionbot in open
+          modification search mode, and the identifications were filtered at a false discovery rate (FDR) of 1%.</li>
+      <li><b>Quantification.</b> Each PTM event received an occupancy in each MS run: the number of peptide-spectrum
+          matches (PSMs) that carry the modification, divided by the number of PSMs that cover the site.</li>
+      <li><b>Embedding.</b> A variational autoencoder (VAE) compressed the occupancy profile of each PTM event across
+          all MS runs into a latent vector.</li>
+      <li><b>Association.</b> The association score of two PTM events is the cosine similarity of their latent vectors.
+          Each pair received a q-value, and the network holds the pairs with a positive score and q &lt; <span data-stat="qmax"></span>.</li>
+      <li><b>Clustering.</b> The Leiden algorithm partitioned the network into clusters of PTM events.</li>
+    </ol>
+    <p>The publication describes each step in full.</p>
+
+    <h2>The network in numbers</h2>
+    <div id="about-tiles" class="tiles left"></div>
+    <div class="tablewrap"><table class="plain" id="about-mods"></table></div>
+
+    <h2>Reading the network</h2>
+    <dl class="defs">
+      <dt>Node</dt>
+      <dd>A PTM event. The color gives the modification, and the label gives the gene name, the residue with its position,
+          and the Unimod accession of the modification in square brackets: <i>TP53 S392 [21]</i> is serine 392 of TP53 with
+          modification 21 of Unimod, which is phosphorylation. The legend and the details panel name every modification.</dd>
+      <dt>Edge</dt>
+      <dd>An association between two PTM events. The width of an edge follows its score.</dd>
+      <dt>Score</dt>
+      <dd>The cosine similarity of the latent vectors of two PTM events, between <span data-stat="minscore"></span> and 1 in this network.
+          The score threshold hides the edges below a chosen value.</dd>
+      <dt>Dashed edge</dt>
+      <dd>The two sites fit on one tryptic peptide with at most <span data-stat="missed"></span> missed cleavages. Such sites can be
+          quantified from the same spectra, so their association can reflect shared measurement as well as co-regulation.</dd>
+      <dt>First-shell partners</dt>
+      <dd>The PTM events that are directly associated with the events of the query. Larger nodes with a dark border match the query itself.</dd>
+      <dt>Max nodes</dt>
+      <dd>The largest number of sites in a view: any number from <span data-stat="minnodes"></span> to <span data-stat="maxnodes"></span>.
+          When more sites match, the choice is not random. The browser first keeps
+          the sites of the query with the most associations at the current settings. For a modification or a cluster, these
+          take at most <span data-stat="seedshare"></span> of the places, so that room remains for partners. The other places go to
+          the partners with the strongest association to a site of the query. A notice above the network gives the number
+          of sites that are shown and that match, and the downloads of a view hold the sites that are shown.</dd>
+      <dt>Protein box</dt>
+      <dd>A box holds the sites of one protein. A protein with more than <span data-stat="boxmax"></span> sites in view gets no box,
+          so that its sites can follow their own associations.</dd>
+      <dt>Collapsed proteins</dt>
+      <dd>With <i>Collapse proteins</i> under <i>Display</i>, the network is drawn with one node per protein. Each node is then a pie
+          chart of the modifications of its sites, and an edge joins two proteins with at least one association between their sites.</dd>
+      <dt>Unconnected sites</dt>
+      <dd>Sites that match the query but have no association at the current settings are not drawn one by one. A button at the
+          bottom of the network view gives their number, and a click on it lists them. <i>Draw unconnected sites</i> under <i>Display</i> draws
+          them around the network. The option shows their number, and is switched off in a view where every site has an association.</dd>
+      <dt>Layout</dt>
+      <dd>The position of a node follows its strongest associations: the three strongest of every site or box, and the associations
+          that keep the network in one piece. Weaker associations are drawn, but do not pull on the layout.</dd>
+      <dt>Cluster</dt>
+      <dd>A group of PTM events that are more densely associated with each other than with the rest of the network.</dd>
+      <dt>Overview</dt>
+      <dd>The start page shows the network at cluster level. Each circle is a cluster with at least
+          <span data-stat="mapsites"></span> sites, drawn as a pie chart of its modifications, and a line joins two clusters with at
+          least <span data-stat="maplinks"></span> associations between them.</dd>
+      <dt>Arcs under the sequence</dt>
+      <dd>For a single protein, the sites are drawn along the sequence and an arc joins two sites of the protein that are associated.</dd>
+    </dl>
+
+    <h2>Annotations from UniProtKB</h2>
+    <p>Three annotations from UniProtKB/Swiss-Prot (release <span data-stat="uniprot"></span>) accompany the network. They are
+       independent of the MoDPA analysis and show how a site or an association relates to curated knowledge.</p>
+    <dl class="defs">
+      <dt>Modified residue</dt>
+      <dd>The modified residue and cross-link annotations of the residue of a site. UniProtKB lists the same modification for
+          <span data-stat="known"></span> of the <span data-stat="sites"></span> sites, and a different modification for
+          <span data-stat="othermod"></span> sites.</dd>
+      <dt>Interaction partners</dt>
+      <dd>The two proteins of an association are binary interaction partners in UniProtKB, which takes these interactions from
+          the IntAct database. This holds for <span data-stat="ppi"></span> associations.</dd>
+      <dt>Shared enzyme</dt>
+      <dd>UniProtKB names the same modifying enzyme, for example a kinase, for both sites of an association.
+          This holds for <span data-stat="enzyme"></span> associations.</dd>
+    </dl>
+    <p>A missing annotation does not make a site doubtful, because UniProtKB covers phosphorylation far better than the other
+       modifications. A different modification on the same residue can indicate a second modification of that residue,
+       or a modification that was assigned to the wrong mass.</p>
+
+    <h2>Using the browser</h2>
+    <ul>
+      <li>Search a gene name or UniProt accession (<i>EGFR</i>, <i>P00533</i>), a site (<i>EGFR Y1172</i>), several proteins
+          separated by commas (<i>EGFR, SHC1, GRB2</i>), a modification (<i>Acetyl</i>) or a cluster (<i>cluster 12</i>).
+          Press <kbd>/</kbd> to jump to the search box.</li>
+      <li>Use <b>List</b> to paste a list of proteins and sites, for example the regulated sites of an experiment, and see the
+          associations among them. A protein in the details panel can be added to the current query.</li>
+      <li>Click a node or an edge for its details, and double-click a node to open its protein. Drag nodes to rearrange them.</li>
+      <li>Click a modification in the legend to hide or show it.</li>
+      <li>The <b>Edges</b> and <b>Sites</b> tabs list the data behind the view, and the <b>Download</b> menu writes them to files.</li>
+      <li>The address of the page records the query and the settings, so a view can be bookmarked or shared.</li>
+    </ul>
+
+    <h2>Limitations</h2>
+    <ul>
+      <li>An association is a statistical similarity between detection profiles. It does not show that two modifications
+          interact directly or that one causes the other.</li>
+      <li>Most public PTM data come from experiments that enrich modified peptides, mostly phosphopeptides. Phosphorylation
+          therefore dominates the network.</li>
+      <li>Sites on the same protein tend to be detected in the same MS runs. Edges within one protein, and dashed edges in
+          particular, call for more caution than edges between proteins.</li>
+      <li>Mass spectrometry cannot separate modifications of identical mass, and chemical artifacts of sample preparation
+          can have the same mass as a PTM.</li>
+    </ul>
+
+    <h2>Citation</h2>
+    <!-- TODO: replace with the journal or preprint reference once available. -->
+    <p>If you use MoDPA, please cite:<br>
+       Massignani E, Tichshenko N, Velghe K, Martens L. MoDPA: Inferring Modification-dependent Protein Associations
+       from Uniformly Reprocessed Mass Spectrometry. Manuscript submitted.</p>
+    <p>Data and code: Zenodo, <a data-doi target="_blank" rel="noopener"></a>.</p>
+
+    <h2>Privacy</h2>
+    <p>This site sets no cookies, uses no analytics and loads no content from other servers, with one exception: the
+       vector image export fetches a library from the jsDelivr content delivery network when it is used. The choice
+       between the light and the dark theme is stored in your browser.</p>
+
+    <h2>License</h2>
+    <p>The network data are distributed under the
+       <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> license.
+       The code of the analysis and of this browser is distributed under the
+       <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener">Apache License 2.0</a>.</p>
+
+    <h2>Useful links</h2>
+    <ul class="links">
+      <li><a href="#data">Data and downloads</a>: the full network and the description of its files</li>
+      <li><a data-doi target="_blank" rel="noopener"></a>: archive of the data and code on Zenodo</li>
+      <li><a href="https://github.com/CompOmics/MoDPAv1.0" target="_blank" rel="noopener">github.com/CompOmics/MoDPAv1.0</a>: analysis code</li>
+      <li><a href="https://github.com/CompOmics/MoDPA-Network-Browser" target="_blank" rel="noopener">github.com/CompOmics/MoDPA-Network-Browser</a>: code of this browser, and the place to report a problem</li>
+      <li><a href="https://www.ebi.ac.uk/pride/" target="_blank" rel="noopener">PRIDE</a>: repository of the reprocessed data sets</li>
+      <li><a href="https://www.uniprot.org/" target="_blank" rel="noopener">UniProt</a> and <a href="https://www.unimod.org/" target="_blank" rel="noopener">Unimod</a>: protein and modification identifiers</li>
+      <li><a href="https://cytoscape.org/" target="_blank" rel="noopener">Cytoscape</a>: desktop software that opens the GraphML files</li>
+      <li><a href="https://www.compomics.com/" target="_blank" rel="noopener">CompOmics</a>: the group behind MoDPA, at VIB and Ghent University</li>
+    </ul>
+
+    <h2>Tabloid Proteome</h2>
+    <p>This site replaces the earlier Tabloid Proteome, a database of protein associations inferred from the co-occurrence
+       of proteins in public proteomics data (Gupta <i>et al.</i>, Nucleic Acids Research 2018,
+       <a href="https://doi.org/10.1093/nar/gkx930" target="_blank" rel="noopener">doi:10.1093/nar/gkx930</a>).</p>
+  </div>
+</section>
 </main>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/layout-base@2.0.1/layout-base.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/cose-base@2.2.0/cose-base.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/cytoscape-fcose@2.2.0/cytoscape-fcose.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/cytoscape-svg@0.4.0/cytoscape-svg.js"></script>
+<footer class="footer">
+  <span id="foot-version"></span>
+  <span>Data: <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span>
+  <a href="#data">Download</a>
+  <a data-doi data-short target="_blank" rel="noopener"></a>
+  <a href="#about">Cite</a>
+  <span class="grow"></span>
+  <a href="https://www.compomics.com/" target="_blank" rel="noopener">CompOmics, VIB-UGent</a>
+</footer>
+
+<dialog id="list-dialog" aria-labelledby="list-title">
+  <form method="dialog">
+    <h2 id="list-title">Query a list</h2>
+    <p>Paste proteins and sites, one per line or separated by commas: gene names, UniProt accessions, sites such as
+       <i>EGFR Y1172</i>, or node identifiers. The view shows these sites and the associations among them.</p>
+    <textarea id="list-text" rows="10" spellcheck="false" aria-label="List of proteins and sites"
+              placeholder="EGFR&#10;SHC1 Y427&#10;P29353&#10;PTK2 Y576"></textarea>
+    <label class="check"><input id="list-shell" type="checkbox"> Also add first-shell partners</label>
+    <p id="list-msg" class="hint" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="list-example" class="mini">Insert an example</button>
+      <span class="grow"></span>
+      <button type="submit" value="cancel">Cancel</button>
+      <button type="submit" value="go" class="primary">Show network</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Network libraries are served locally (see vendor/VERSIONS.txt). The SVG export loads its library on demand. -->
+<script src="vendor/cytoscape.min.js"></script>
+<script src="vendor/layout-base.js"></script>
+<script src="vendor/cose-base.js"></script>
+<script src="vendor/cytoscape-fcose.js"></script>
 <script src="data/modpa-data.js"></script>
+<script src="model.js"></script>
+<script src="export.js"></script>
+<script src="layout.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

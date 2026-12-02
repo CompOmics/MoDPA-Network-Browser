@@ -1,0 +1,5 @@
+# Text files keep LF line endings on every platform, so the served files and their checksums
+# (site/vendor/VERSIONS.txt) are identical wherever the repository is checked out.
+* text=auto eol=lf
+*.parquet binary
+*.gz binary
