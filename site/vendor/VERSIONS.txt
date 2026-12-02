@@ -1,0 +1,16 @@
+Third-party libraries served with the site. All are distributed under the MIT license.
+
+file                 package          version  source
+cytoscape.min.js     cytoscape        3.30.2   https://cdnjs.cloudflare.com/ajax/libs/cytoscape/3.30.2/cytoscape.min.js
+layout-base.js       layout-base      2.0.1    https://cdn.jsdelivr.net/npm/layout-base@2.0.1/layout-base.js
+cose-base.js         cose-base        2.2.0    https://cdn.jsdelivr.net/npm/cose-base@2.2.0/cose-base.js
+cytoscape-fcose.js   cytoscape-fcose  2.2.0    https://cdn.jsdelivr.net/npm/cytoscape-fcose@2.2.0/cytoscape-fcose.js
+
+SHA-256
+7cae9509bd36235a63a85e71c8d9fa2cd0bc1d0c1ecc5b5a737976f39d040ddf  cose-base.js
+4b1cab218d74996aa59cd8473f9239cc6398b8c1774d84d7e59ad9a68959cb57  cytoscape-fcose.js
+83e8c54a6bec655bfd81df07df605649c268af69aeca67a5ea2da54ea42dac81  cytoscape.min.js
+ec15ab5df9af3f20708f4faab994accf91cda71848cd5bb10a23432cc50b6745  layout-base.js
+
+Not included: cytoscape-svg 0.4.0 (GPL-3.0), which the SVG export uses. index.html loads it from
+https://cdn.jsdelivr.net/npm/cytoscape-svg@0.4.0/ when available; every other function works without it.
