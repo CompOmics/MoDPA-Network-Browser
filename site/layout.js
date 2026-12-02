@@ -1,10 +1,12 @@
 /* MoDPA network browser: layout of a network view. No DOM access.
 
    The layout works on units. A unit is a site, a box with the sites of one protein, or a whole protein
-   when proteins are collapsed. Units are placed by the fCoSE force layout on a backbone of the strongest
-   links, so that weak links do not pull everything into one ball. The sites of a box are then placed
-   inside it, each on the side of its partners. Sites without any association in view take no part in the
-   layout: they are counted in one box under the network, unless the user asks to draw them. */
+   when proteins are collapsed. With sites grouped by protein, every protein with two or more sites to draw
+   gets a box, whatever their number. Units are placed by the fCoSE force layout on a backbone of the
+   strongest links, so that weak links do not pull everything into one ball. Units that overlap are then
+   moved apart, and the sites of a box are placed inside it, each on the side of its partners. Sites without
+   any association in view take no part in the layout: they are counted on a button under the network,
+   unless the user asks to draw them. */
 (function () {
   "use strict";
 
@@ -13,10 +15,14 @@
   const { N } = M;
   const T0 = Math.floor(M.D.meta.minScore * 100) / 100;
 
-  const BOX_MAX = 10; // a protein with more sites in view gets no box: its sites follow their associations
   const SPACING = 46; // distance between neighboring sites of a box, top to bottom
   const WIDE = 1.7; // and sideways, as a multiple: a label with the protein name is much wider than it is tall
+  const CIRCLE = 30; // room for the circle of a site, with its border
+  const LETTER = 5; // width of one character of a site label
   const TOP_LINKS = 3; // strongest links of each unit that shape the layout
+  const CROWD = 0.5; // overlapping pairs per unit above which a layout counts as crowded
+  const GROW = 1.03, STEPS = 80; // growth of a crowded layout in one step, and the largest number of steps: tenfold in all
+  const ROUNDS = 300; // at most, to move overlapping units apart
   const GOLDEN = Math.PI * (3 - Math.sqrt(5));
   const add = (m, k, v) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
 
@@ -38,8 +44,9 @@
   // Half the width and half the height that the sites of a box span.
   const span = (k) => slots(k).reduce((m, p) => ({ x: Math.max(m.x, Math.abs(p.x)), y: Math.max(m.y, Math.abs(p.y)) }), { x: 0, y: 0 });
 
-  // The units of a view and the links between them.
-  // o: { group, collapse, loose (draw unconnected sites), labels }
+  // The units of a view and the links between them. Every unit has room for its labels, whether they are shown
+  // or not, so that showing them never puts one unit on top of another.
+  // o: { group, collapse, loose (draw unconnected sites) }
   // Returns { collapse, units: [{ id, acc, box, members, w, h }], unitOf: Map site -> unit, links: [{ a, b, n, s, rank, len }],
   //           network: whether the view has any association to draw,
   //           unconnected: sites (or accessions, when collapsed) without any association in view,
@@ -61,25 +68,28 @@
         if (bundle && !linked.has(acc)) { rest.push(acc); continue; }
         const size = Math.min(56, 22 + 6 * Math.sqrt(members.length - 1));
         for (const i of members) unitOf.set(i, units.length);
-        units.push({ id: "P:" + acc, acc, members, size, w: Math.max(size, o.labels ? 54 : 0) + 8, h: size + (o.labels ? 20 : 8) });
+        units.push({ id: "P:" + acc, acc, members, size, w: Math.max(size, 54) + 8, h: size + 20 });
       }
     } else {
       network = view.edges.length > 0;
       const bundle = network && !o.loose;
       unconnected = sites.filter((i) => !edgesOf.has(i));
       if (bundle) rest = unconnected;
-      // The space a single site takes. With labels it is wide enough for a label, but less so in large views,
-      // where no label is readable at the zoom that shows the whole network.
-      const foot = o.labels ? Math.max(30, Math.min(46, 54 - sites.length / 25)) : 28;
+      // The space a single site takes: its circle at least, and more for its label. In large views it takes less,
+      // as no label is readable at the zoom that shows the whole network.
+      const foot = Math.max(CIRCLE, Math.min(46, 54 - sites.length / 25));
       for (const [acc, members] of byAcc(bundle ? sites.filter((i) => edgesOf.has(i)) : sites)) {
-        if (o.group && members.length >= 2 && members.length <= BOX_MAX) {
-          const half = span(members.length); // plus room for the labels at the sides and the name of the protein on top
+        if (o.group && members.length >= 2) {
+          // The rectangle that the box covers on screen, and a few pixels around it: the sites, the widest label
+          // at either side, the padding of the box, and the name of the protein on top.
+          const half = span(members.length);
+          const label = LETTER * Math.max(...members.map((i) => M.fullLabel(N[i]).length));
           for (const i of members) unitOf.set(i, units.length);
-          units.push({ id: "p:" + acc, acc, box: true, members, w: 2 * half.x + (o.labels ? 96 : 44), h: 2 * half.y + 64 });
+          units.push({ id: "p:" + acc, acc, box: true, members, w: 2 * half.x + label + 40, h: 2 * half.y + 84 });
         } else {
           for (const i of members) {
             unitOf.set(i, units.length);
-            units.push({ id: "n" + i, acc, members: [i], w: foot, h: 0.8 * foot });
+            units.push({ id: "n" + i, acc, members: [i], w: foot, h: Math.max(0.8 * foot, CIRCLE) });
           }
         }
       }
@@ -144,38 +154,69 @@
     return pos;
   }
 
-  // Pushes overlapping units apart along the line between their centers. The force layout leaves some units on
-  // top of each other, mostly in large views. A unit counts as an ellipse of its width and height: pushing
-  // rectangles apart along x or y would line the units of a dense group up in rows and columns.
+  // Moves overlapping units apart: [{ x, y }], in the order of the units. The force layout leaves many units on
+  // top of each other in a dense view. A crowded layout first grows as a whole, which keeps its shape. Units
+  // that then still overlap move apart along the line between their centers: moving along x or y would line
+  // them up in rows and columns. Two units without a box count as ellipses. A box counts as the rectangle that
+  // is drawn, so that no site lies inside the box of another protein and no two boxes overlap. Of a box and its
+  // neighbor, the one with fewer sites moves most.
   function separate(units, pos) {
-    const size = Math.max(...units.map((u) => Math.max(u.w, u.h)));
-    // A crowd that cannot fit in the space it occupies is first spread out as a whole.
-    const xs = pos.map((p) => p.x), ys = pos.map((p) => p.y), x0 = Math.min(...xs), y0 = Math.min(...ys);
-    const room = (Math.max(...xs) - x0 + size) * (Math.max(...ys) - y0 + size), need = 2 * units.reduce((t, u) => t + u.w * u.h, 0);
-    const k = Math.max(1, Math.sqrt(need / room));
-    const out = pos.map((p) => ({ x: x0 + k * (p.x - x0), y: y0 + k * (p.y - y0) }));
+    const boxes = [], singles = [];
+    units.forEach((u, i) => (u.box ? boxes : singles).push(i));
+    const out = pos.map((p) => ({ x: p.x, y: p.y }));
+    let steps = 0;
+    const grow = () => { steps++; for (const p of out) { p.x *= GROW; p.y *= GROW; } };
+    const size = Math.max(1, ...singles.map((i) => Math.max(units[i].w, units[i].h)));
     const at = (x, y) => Math.floor(x / size) * 65536 + Math.floor(y / size);
-    for (let round = 0; round < 200; round++) {
+    // Counts the pairs of units that overlap, and moves each pair apart unless it only counts.
+    const sweep = (move) => {
+      let hits = 0;
       const grid = new Map();
-      out.forEach((p, i) => add(grid, at(p.x, p.y), i));
-      let moved = false;
-      out.forEach((p, i) => {
+      for (const i of singles) add(grid, at(out[i].x, out[i].y), i);
+      for (const i of singles) {
+        const p = out[i];
         for (let gx = -size; gx <= size; gx += size) for (let gy = -size; gy <= size; gy += size) {
           for (const j of grid.get(at(p.x + gx, p.y + gy)) || []) {
             if (j <= i) continue;
             const q = out[j], w = (units[i].w + units[j].w) / 2, h = (units[i].h + units[j].h) / 2;
-            let dx = q.x - p.x, dy = q.y - p.y, m = Math.hypot(dx / w, dy / h); // m < 1: the ellipses overlap
-            if (m >= 1) continue;
-            if (m < 1e-6) { dx = Math.cos(i + j * GOLDEN); dy = Math.sin(i + j * GOLDEN); m = 1e-6; } // same spot: any direction
-            const far = Math.hypot(dx, dy) / Math.hypot(dx / w, dy / h); // distance at which they touch in this direction
-            const push = (far * 1.02 - (m < 1e-5 ? 0 : Math.hypot(dx, dy))) / 2 / Math.hypot(dx, dy);
-            p.x -= dx * push; p.y -= dy * push;
-            q.x += dx * push; q.y += dy * push;
-            moved = true;
+            let dx = q.x - p.x, dy = q.y - p.y, here = 1;
+            if (Math.hypot(dx / w, dy / h) >= 1) continue; // the ellipses do not overlap
+            hits++;
+            if (!move) continue;
+            if (Math.abs(dx) + Math.abs(dy) < 1e-6) { dx = Math.cos(i + j * GOLDEN); dy = Math.sin(i + j * GOLDEN); here = 0; } // same spot: any direction
+            const t = (1.02 / Math.hypot(dx / w, dy / h) - here) / 2; // to where the ellipses touch, in steps of (dx, dy): half each
+            p.x -= dx * t; p.y -= dy * t;
+            q.x += dx * t; q.y += dy * t;
           }
         }
-      });
-      if (!moved) break;
+      }
+      for (const i of boxes) {
+        const p = out[i], u = units[i];
+        for (let j = 0; j < units.length; j++) {
+          const v = units[j];
+          if (j === i || (v.box && j < i)) continue;
+          const q = out[j], w = (u.w + v.w) / 2, h = (u.h + v.h) / 2;
+          let dx = q.x - p.x, dy = q.y - p.y, here = 1;
+          if (Math.abs(dx) >= w || Math.abs(dy) >= h) continue; // the rectangles do not overlap
+          hits++;
+          if (!move) continue;
+          if (Math.abs(dx) + Math.abs(dy) < 1e-6) { dx = Math.cos(i + j * GOLDEN); dy = Math.sin(i + j * GOLDEN); here = 0; }
+          // Two boxes move until their rectangles touch. A site moves on to the distance of the corners of the box
+          // in its direction: sites that leave a box through the same side would otherwise form a row along it.
+          const t = (v.box ? Math.min((w + 1) / Math.abs(dx), (h + 1) / Math.abs(dy)) : 1.01 * Math.SQRT2 / Math.hypot(dx / w, dy / h)) - here;
+          const part = u.members.length / (u.members.length + v.members.length); // of the way: for the other unit
+          p.x -= dx * t * (1 - part); p.y -= dy * t * (1 - part);
+          q.x += dx * t * part; q.y += dy * t * part;
+        }
+      }
+      return hits;
+    };
+    while (steps < STEPS && sweep(false) > CROWD * units.length) grow();
+    for (let round = 0; round < ROUNDS; round++) {
+      const hits = sweep(true);
+      if (!hits) break;
+      // Where moving does not get rid of the overlaps, the layout grows again: the later the round, the sooner.
+      if (steps < STEPS && hits * (round + 1) > units.length) grow();
     }
     return out;
   }
@@ -268,5 +309,5 @@
   // Positions of the units of a view or of any other set of units and links: force layout, no overlaps, packed.
   const arrange = (units, links, seed) => pack(units, links, separate(units, force(units, links, seed)));
 
-  M.layout = { BOX_MAX, SPACING, slots, extent, plan, backbone, seeded, force, separate, pack, arrange, place };
+  M.layout = { SPACING, slots, extent, plan, backbone, seeded, force, separate, pack, arrange, place };
 })();
