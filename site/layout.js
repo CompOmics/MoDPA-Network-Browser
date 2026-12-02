@@ -14,58 +14,68 @@
   const T0 = Math.floor(M.D.meta.minScore * 100) / 100;
 
   const BOX_MAX = 10; // a protein with more sites in view gets no box: its sites follow their associations
-  const SPACING = 46; // distance between neighboring sites of a box, enough for their labels
+  const SPACING = 46; // distance between neighboring sites of a box, top to bottom
+  const WIDE = 1.7; // and sideways, as a multiple: a label with the protein name is much wider than it is tall
   const TOP_LINKS = 3; // strongest links of each unit that shape the layout
   const GOLDEN = Math.PI * (3 - Math.sqrt(5));
   const add = (m, k, v) => { const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
 
   // Positions of k sites inside a box, relative to its center and from the inside out: a ring for up to
-  // six sites and a sunflower spiral for more. Neither arrangement shows rows.
+  // six sites and a sunflower spiral for more, both stretched sideways. Neither arrangement shows rows.
   function slots(k) {
     if (k === 1) return [{ x: 0, y: 0 }];
     if (k <= 6) {
       const rho = SPACING / (2 * Math.sin(Math.PI / k));
       return Array.from({ length: k }, (_, j) => {
         const a = -Math.PI / 2 + (2 * Math.PI * j) / k;
-        return { x: rho * Math.cos(a), y: rho * Math.sin(a) };
+        return { x: WIDE * rho * Math.cos(a), y: rho * Math.sin(a) };
       });
     }
     const c = SPACING * 0.6;
-    return Array.from({ length: k }, (_, j) => ({ x: c * Math.sqrt(j + 0.5) * Math.cos(j * GOLDEN), y: c * Math.sqrt(j + 0.5) * Math.sin(j * GOLDEN) }));
+    return Array.from({ length: k }, (_, j) => ({ x: WIDE * c * Math.sqrt(j + 0.5) * Math.cos(j * GOLDEN), y: c * Math.sqrt(j + 0.5) * Math.sin(j * GOLDEN) }));
   }
   const extent = (k) => Math.max(...slots(k).map((p) => Math.hypot(p.x, p.y)));
+  // Half the width and half the height that the sites of a box span.
+  const span = (k) => slots(k).reduce((m, p) => ({ x: Math.max(m.x, Math.abs(p.x)), y: Math.max(m.y, Math.abs(p.y)) }), { x: 0, y: 0 });
 
   // The units of a view and the links between them.
   // o: { group, collapse, loose (draw unconnected sites), labels }
   // Returns { collapse, units: [{ id, acc, box, members, w, h }], unitOf: Map site -> unit, links: [{ a, b, n, s, rank, len }],
-  //           rest: sites (or accessions, when collapsed) that are not drawn, edgesOf: Map site -> edges in view }.
+  //           network: whether the view has any association to draw,
+  //           unconnected: sites (or accessions, when collapsed) without any association in view,
+  //           rest: those of them that are not drawn, edgesOf: Map site -> edges in view }.
+  // Without any association in view there is no network to keep clear, and everything is drawn.
   function plan(view, o) {
     const edgesOf = new Map();
     for (const e of view.edges) { add(edgesOf, e.a, e); add(edgesOf, e.b, e); }
     const sites = [...view.nodes], units = [], unitOf = new Map();
-    let rest = [];
+    let rest = [], unconnected = [], network = false;
     const byAcc = (list) => { const m = new Map(); for (const i of list) add(m, N[i].acc, i); return m; };
     if (o.collapse) {
       const linked = new Set();
       for (const e of view.edges) if (!e.intra) { linked.add(N[e.a].acc); linked.add(N[e.b].acc); }
-      const bundle = linked.size > 0 && !o.loose;
+      network = linked.size > 0;
+      const bundle = network && !o.loose;
       for (const [acc, members] of byAcc(sites)) {
+        if (!linked.has(acc)) unconnected.push(acc);
         if (bundle && !linked.has(acc)) { rest.push(acc); continue; }
         const size = Math.min(56, 22 + 6 * Math.sqrt(members.length - 1));
         for (const i of members) unitOf.set(i, units.length);
         units.push({ id: "P:" + acc, acc, members, size, w: Math.max(size, o.labels ? 54 : 0) + 8, h: size + (o.labels ? 20 : 8) });
       }
     } else {
-      const bundle = view.edges.length > 0 && !o.loose;
-      if (bundle) rest = sites.filter((i) => !edgesOf.has(i));
+      network = view.edges.length > 0;
+      const bundle = network && !o.loose;
+      unconnected = sites.filter((i) => !edgesOf.has(i));
+      if (bundle) rest = unconnected;
       // The space a single site takes. With labels it is wide enough for a label, but less so in large views,
       // where no label is readable at the zoom that shows the whole network.
       const foot = o.labels ? Math.max(30, Math.min(46, 54 - sites.length / 25)) : 28;
       for (const [acc, members] of byAcc(bundle ? sites.filter((i) => edgesOf.has(i)) : sites)) {
         if (o.group && members.length >= 2 && members.length <= BOX_MAX) {
-          const r = extent(members.length);
+          const half = span(members.length); // plus room for the labels at the sides and the name of the protein on top
           for (const i of members) unitOf.set(i, units.length);
-          units.push({ id: "p:" + acc, acc, box: true, members, w: 2 * r + (o.labels ? 70 : 44), h: 2 * r + 64 });
+          units.push({ id: "p:" + acc, acc, box: true, members, w: 2 * half.x + (o.labels ? 96 : 44), h: 2 * half.y + 64 });
         } else {
           for (const i of members) {
             unitOf.set(i, units.length);
@@ -85,7 +95,7 @@
     const links = [...pairs.values()];
     // A strong link is short. rank orders the links for the backbone.
     for (const l of links) { l.rank = l.s + 1e-4 * Math.min(l.n, 99); l.len = 30 + 50 * (1 - (l.s - T0) / (1 - T0)); }
-    return { collapse: !!o.collapse, units, unitOf, links, rest, edgesOf };
+    return { collapse: !!o.collapse, units, unitOf, links, network, unconnected, rest, edgesOf };
   }
 
   // The links that shape a layout: a maximum spanning forest, which keeps every connected component in one

@@ -47,10 +47,12 @@
       <h2>Neighbors</h2>
       <label class="check"><input id="shell" type="checkbox" checked> Add first-shell partners</label>
       <label class="field">Max nodes
-        <select id="maxnodes">
-          <option>100</option><option selected>300</option><option>600</option><option>1000</option>
-        </select>
+        <input id="maxnodes" type="number" step="10" value="300" list="maxnodes-choices" inputmode="numeric">
       </label>
+      <datalist id="maxnodes-choices"><option value="100"></option><option value="300"></option><option value="600"></option><option value="1000"></option></datalist>
+      <p class="hint">Any number from <span data-stat="minnodes"></span> to <span data-stat="maxnodes"></span>. When more sites match,
+         the query sites with the most associations are kept, and then the partners with the strongest association to them.
+         No site is picked at random.</p>
     </section>
     <section>
       <h2>Display</h2>
@@ -63,7 +65,9 @@
       <label class="check"><input id="group" type="checkbox" checked> Group sites by protein</label>
       <label class="check"><input id="labels" type="checkbox" checked> Show labels</label>
       <label class="check"><input id="collapse" type="checkbox"> Collapse proteins</label>
-      <label class="check"><input id="loose" type="checkbox"> Draw unconnected sites</label>
+      <label class="check"><input id="loose" type="checkbox"> <span id="loose-label">Draw unconnected sites</span></label>
+      <p class="hint">Sites of the query that have no association at the current settings. Unless this is ticked, they are
+         not drawn, and a button under the network counts and lists them.</p>
     </section>
     <section>
       <h2>Edges</h2>
@@ -272,6 +276,13 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
           quantified from the same spectra, so their association can reflect shared measurement as well as co-regulation.</dd>
       <dt>First-shell partners</dt>
       <dd>The PTM events that are directly associated with the events of the query. Larger nodes with a dark border match the query itself.</dd>
+      <dt>Max nodes</dt>
+      <dd>The largest number of sites in a view: any number from <span data-stat="minnodes"></span> to <span data-stat="maxnodes"></span>.
+          When more sites match, the choice is not random. The browser first keeps
+          the sites of the query with the most associations at the current settings. For a modification or a cluster, these
+          take at most <span data-stat="seedshare"></span> of the places, so that room remains for partners. The other places go to
+          the partners with the strongest association to a site of the query. A notice above the network gives the number
+          of sites that are shown and that match, and the downloads of a view hold the sites that are shown.</dd>
       <dt>Protein box</dt>
       <dd>A box holds the sites of one protein. A protein with more than <span data-stat="boxmax"></span> sites in view gets no box,
           so that its sites can follow their own associations.</dd>
@@ -280,7 +291,8 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
           chart of the modifications of its sites, and an edge joins two proteins with at least one association between their sites.</dd>
       <dt>Unconnected sites</dt>
       <dd>Sites that match the query but have no association at the current settings are not drawn one by one. A button at the
-          bottom of the network view gives their number, and a click on it lists them. <i>Draw unconnected sites</i> under <i>Display</i> draws them.</dd>
+          bottom of the network view gives their number, and a click on it lists them. <i>Draw unconnected sites</i> under <i>Display</i> draws
+          them around the network. The option shows their number, and is switched off in a view where every site has an association.</dd>
       <dt>Layout</dt>
       <dd>The position of a node follows its strongest associations: the three strongest of every site or box, and the associations
           that keep the network in one piece. Weaker associations are drawn, but do not pull on the layout.</dd>

@@ -185,6 +185,11 @@
     return [];
   }
 
+  // When more sites match than the node limit allows, the choice is by rank, never at random: first the sites
+  // of the query with the most associations at the current settings, then the partners with the strongest
+  // association to one of them. In broad views (a modification, a cluster), the sites of the query take at most
+  // SEED_SHARE of the limit, so that truncated seeds do not end up isolated.
+  const SEED_SHARE = 0.6;
   function buildView(q, o) {
     const notes = [];
     if (q.missing && q.missing.length) notes.push(`Not in the network: ${q.missing.join(", ")}.`);
@@ -195,12 +200,11 @@
       seeds = seeds.filter((i) => degree(i, o) > 0);
       if (seeds.length < before) notes.push(`${before - seeds.length} sites without edges at these settings are hidden.`);
     }
-    // In broad views, keep 40% of the node budget for partners, so truncated seeds do not end up isolated.
-    const seedCap = broad && o.shell ? Math.floor(o.max * 0.6) : o.max;
+    const seedCap = broad && o.shell ? Math.floor(o.max * SEED_SHARE) : o.max;
     if (seeds.length > seedCap) {
       const deg = new Map(seeds.map((i) => [i, degree(i, o)]));
       seeds.sort((a, b) => deg.get(b) - deg.get(a));
-      notes.push(`Showing the ${seedCap} best-connected of ${seeds.length} matching sites. Raise "Max nodes" or the score threshold. Downloads cover the sites shown.`);
+      notes.push(`Showing the ${seedCap} of ${seeds.length} matching sites with the most associations at these settings. Raise "Max nodes" or the score threshold. Downloads cover the sites shown.`);
       seeds = seeds.slice(0, seedCap);
     }
     const seedSet = new Set(seeds);
@@ -214,7 +218,10 @@
       }
       const ranked = [...cand].sort((a, b) => b[1] - a[1]);
       const room = Math.max(0, o.max - nodes.size);
-      if (ranked.length > room) notes.push(`${ranked.length - room} of ${ranked.length} partners not shown (node limit).`);
+      if (ranked.length > room) {
+        notes.push(room ? `Showing the ${room} of ${ranked.length} partners with the strongest association to the query (node limit).`
+          : `The ${ranked.length} partners are not shown (node limit).`);
+      }
       for (const [j] of ranked.slice(0, room)) nodes.add(j);
     }
     const edges = [];
@@ -312,7 +319,7 @@
   }
 
   Object.assign(M, {
-    MODSTYLE, MOD_ORDER, modName, N, E, adj, other, scoreRank, noteText, byProt, byMod, byCl, byGene, byId, resolve,
+    MODSTYLE, MOD_ORDER, SEED_SHARE, modName, N, E, adj, other, scoreRank, noteText, byProt, byMod, byCl, byGene, byId, resolve,
     gene, protLabel, siteLabel, fullLabel, parseQuery, parseList, suggestions, edgeOk, degree, seedsFor, buildView,
     sharedPartners, composition, topGenes, knownCount, clusterTable, proteinTable, clusterMap,
     NODE_COLS, EDGE_COLS, nodeRecord, edgeRecord,

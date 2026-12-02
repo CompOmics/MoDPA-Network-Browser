@@ -55,6 +55,24 @@ for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(21), 
 const hiddenAll = M.buildView(M.parseQuery(g1), Object.assign({}, o, { hidden: new Set(M.MOD_ORDER) }));
 ok(hiddenAll.nodes.size === 0, "hidden modifications empty the view");
 
+// ---- the node limit chooses by rank: the query sites with the most associations, then the strongest partners
+{
+  const q = M.parseQuery(M.modName(21)), small = Object.assign({}, o, { t: 0.7, max: 100 });
+  const view = M.buildView(q, small), cap = Math.floor(small.max * M.SEED_SHARE);
+  const matching = M.seedsFor(q).filter((i) => M.degree(i, small) > 0);
+  const kept = [...view.seeds].map((i) => M.degree(i, small)), dropped = matching.filter((i) => !view.seeds.has(i)).map((i) => M.degree(i, small));
+  ok(view.seeds.size === cap && dropped.length > 0 && Math.min(...kept) >= Math.max(...dropped), "the query sites with the most associations are kept");
+  const best = new Map(); // strongest association of every partner to a site of the query
+  for (const i of view.seeds) for (const e of M.adj[i]) {
+    const j = M.other(e, i);
+    if (M.edgeOk(e, small) && !view.seeds.has(j)) best.set(j, Math.max(best.get(j) || 0, e.s));
+  }
+  const partners = [...view.nodes].filter((i) => !view.seeds.has(i)), left = [...best.keys()].filter((j) => !view.nodes.has(j));
+  ok(partners.length === small.max - cap && left.length > 0, "partners fill the places that remain");
+  ok(Math.min(...partners.map((i) => best.get(i))) >= Math.max(...left.map((j) => best.get(j))), "the partners with the strongest association are kept");
+  ok(JSON.stringify([...M.buildView(q, small).nodes]) === JSON.stringify([...view.nodes]), "the choice is the same every time");
+}
+
 // ---- exports are identical to the files written by build_data.py
 ok(X.nodesTsv(N.map((n) => n.i)) === read("modpa-nodes.tsv"), "nodes TSV differs from the download file");
 ok(X.edgesTsv(E) === read("modpa-edges.tsv"), "edges TSV differs from the download file");
@@ -91,6 +109,8 @@ for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `
       ok(p.units.every((u) => u.members.every((i) => M.N[i].acc === u.acc)) && p.rest.every((acc) => typeof acc === "string"), "collapsed units are proteins: " + tag);
     } else {
       ok(members.length + p.rest.length === view.nodes.size, "drawn and undrawn sites make the view: " + tag);
+      ok(p.unconnected.length === view.nodes.size - withEdges.size && p.rest.every((i) => p.unconnected.includes(i)), "unconnected sites are counted whether drawn or not: " + tag);
+      ok(p.network === view.edges.length > 0 && (p.rest.length === 0 || (p.network && !mode.loose)), "sites are left out only next to a network and on request: " + tag);
       ok(p.rest.every((i) => !withEdges.has(i)) && (!view.edges.length || mode.loose || members.every((i) => withEdges.has(i))), "only unconnected sites are left out: " + tag);
       ok(p.units.every((u) => !u.box || (mode.group && u.members.length >= 2 && u.members.length <= L.BOX_MAX)), "boxes hold 2 to BOX_MAX sites: " + tag);
     }

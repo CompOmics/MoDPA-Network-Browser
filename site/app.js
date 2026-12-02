@@ -23,6 +23,7 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DOI_URL = "https://doi.org/" + D.meta.doi;
   const MAP_MIN_SITES = 10, MAP_MIN_LINKS = 3; // clusters and links drawn in the overview
+  const NODES_MIN = 10, NODES_MAX = 1500; // range of "Max nodes"; a view of 1500 sites takes about three seconds to draw
   const SVG_LIB = "https://cdn.jsdelivr.net/npm/cytoscape-svg@0.4.0/cytoscape-svg.js"; // GPL-3.0, fetched on demand
 
   // ---------------------------------------------------------------- colors and theme
@@ -257,7 +258,7 @@
       for (const i of u.members) {
         const n = N[i];
         els.push({
-          data: { id: "n" + i, idx: i, color: modColor(n.mod), label: u.box ? siteLabel(n) : fullLabel(n), parent: u.box ? u.id : undefined },
+          data: { id: "n" + i, idx: i, color: modColor(n.mod), label: fullLabel(n), parent: u.box ? u.id : undefined },
           classes: v.seeds.has(i) ? "seed" : "",
         });
       }
@@ -285,6 +286,16 @@
     const n = view ? view.plan.rest.length : 0;
     $("rest").hidden = !n;
     if (n) $("rest").textContent = `${restLabel(view.plan)} not drawn`;
+    // The option says how many sites it concerns, and is switched off where it would change nothing: in a view
+    // where every site has an association, and in a view without associations, where all sites are drawn anyway.
+    const what = state.collapse ? "proteins" : "sites", loose = view ? view.plan.unconnected.length : 0;
+    const network = view && view.plan.network;
+    $("loose").disabled = !!view && !(network && loose);
+    $("loose-label").textContent = `Draw unconnected ${what}` + (network ? ` (${fmtInt(loose)})` : "");
+    $("loose").parentElement.title = !view ? `Draw the ${what} of a query that have no association at the current settings`
+      : !network ? `This view has no associations between ${what}, so all of them are drawn`
+      : loose ? `${plural(loose, what.slice(0, -1))} in this view ${loose === 1 ? "has" : "have"} no association at the current settings`
+      : `Every ${what.slice(0, -1)} in this view has an association`;
   }
   $("rest").addEventListener("click", () => select("rest"));
 
@@ -1134,7 +1145,8 @@
       clusters: fmtInt(byCl.size), qmax: D.meta.qmax, minscore: D.meta.minScore.toFixed(2), missed: D.meta.missedCleavages,
       uniprot: D.uniprot.release, known: fmtInt(N.filter((n) => n.known).length), othermod: fmtInt(N.filter((n) => !n.known && n.ann.length).length),
       ppi: fmtInt(E.filter((e) => e.ppi).length), enzyme: fmtInt(E.filter((e) => e.enz).length),
-      mapsites: MAP_MIN_SITES, maplinks: MAP_MIN_LINKS, boxmax: M.layout.BOX_MAX };
+      mapsites: MAP_MIN_SITES, maplinks: MAP_MIN_LINKS, boxmax: M.layout.BOX_MAX, seedshare: Math.round(100 * M.SEED_SHARE) + "%",
+      minnodes: NODES_MIN, maxnodes: fmtInt(NODES_MAX) };
     for (const el of document.querySelectorAll("[data-stat]")) el.textContent = stat[el.dataset.stat];
     for (const a of document.querySelectorAll("a[data-doi]")) { a.href = DOI_URL; a.textContent = a.hasAttribute("data-short") ? "Zenodo" : "doi:" + D.meta.doi; }
     for (const kind of ["nodes", "edges"]) {
@@ -1182,7 +1194,7 @@
     $("welcome").hidden = false;
     $("nav-network").href = "#";
     input.value = "";
-    renderLegend(); renderDetails();
+    renderLegend(); renderDetails(); renderRest();
   }
 
   function syncControls() {
@@ -1207,7 +1219,21 @@
   for (const id of ["labels", "hl"]) {
     $(id).addEventListener("change", (ev) => { state[id] = ev.target.checked; if (cy) cy.style(cyStyle()); if (state.query) writeHash(false); });
   }
-  $("maxnodes").addEventListener("change", (ev) => { state.max = +ev.target.value; state.query && render(false); });
+  // Any whole number in the range; anything else returns to the last valid value.
+  const nodeLimit = (text, fallback) => {
+    const v = Math.round(+text);
+    return text !== "" && text !== null && Number.isFinite(v) ? Math.max(NODES_MIN, Math.min(NODES_MAX, v)) : fallback;
+  };
+  $("maxnodes").min = NODES_MIN;
+  $("maxnodes").max = NODES_MAX;
+  $("maxnodes").addEventListener("change", (ev) => {
+    const max = nodeLimit(ev.target.value, state.max), changed = max !== state.max;
+    state.max = max;
+    ev.target.value = max;
+    if (!changed || !state.query) return;
+    // A large view blocks the page while it is laid out, so say so first and let the message appear.
+    if (max > 600) { toast(`Drawing up to ${fmtInt(max)} sites. This can take a few seconds.`); setTimeout(() => render(false), 60); } else render(false);
+  });
   $("collapse").addEventListener("change", (ev) => {
     state.collapse = ev.target.checked;
     syncControls();
@@ -1250,7 +1276,7 @@
     Object.assign(state, DEF);
     state.t = Math.min(1, Math.max(T_MIN, +p.get("t") || T_MIN));
     state.shell = p.get("shell") !== "0";
-    state.max = [100, 300, 600, 1000].includes(+p.get("max")) ? +p.get("max") : DEF.max;
+    state.max = nodeLimit(p.get("max"), DEF.max);
     state.group = p.get("group") !== "0";
     state.pep = p.get("pep") !== "0";
     state.intra = p.get("intra") !== "0";
