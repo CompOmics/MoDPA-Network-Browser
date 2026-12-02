@@ -103,9 +103,11 @@ button, input, select { font: inherit; color: inherit; }
 }
 .brand { font-weight: 700; font-size: 18px; text-decoration: none; color: var(--text-primary); white-space: nowrap; }
 .brand span { font-weight: 400; font-size: 13px; color: var(--text-secondary); margin-left: 6px; }
-.search { position: relative; flex: 1; max-width: 640px; }
+.search { position: relative; flex: 1; max-width: 700px; display: flex; gap: 6px; }
+.search > button { border: 1px solid var(--border); background: var(--surface-0); border-radius: 8px; padding: 0 12px; cursor: pointer; }
+.search > button:hover { background: var(--surface-2); }
 .search input {
-  width: 100%;
+  flex: 1; min-width: 0;
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -176,12 +178,16 @@ button, input, select { font: inherit; color: inherit; }
 .canvas { position: relative; flex: 1; min-height: 0; }
 .cy { position: absolute; inset: 0; background: var(--surface-0); }
 .welcome {
-  position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  text-align: center; padding: 24px; pointer-events: none;
+  position: absolute; inset: 0; z-index: 6; overflow-y: auto; display: flex; flex-direction: column; align-items: center;
+  text-align: center; padding: 20px 24px 10px; background: var(--surface-0);
 }
 .welcome h1 { font-size: 22px; margin: 0 0 8px; }
-.welcome p { max-width: 520px; color: var(--text-secondary); margin: 0 0 16px; }
-.examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; pointer-events: auto; }
+.welcome p { max-width: 620px; color: var(--text-secondary); margin: 0 0 12px; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+/* Overview of the network at cluster level. */
+/* text-align: the canvases inside have no left offset, and centred text would shift them by half the width. */
+.map { flex: 1; min-height: 300px; width: 100%; margin-top: 8px; text-align: left; }
+.welcome #map-caption { max-width: 760px; margin: 4px 0 8px; }
 .examples button { border: 1px solid var(--border); background: var(--surface-1); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
 .examples button:hover { border-color: var(--accent); }
 .tooltip {
@@ -284,14 +290,14 @@ table.dt td.wrap { max-width: 280px; overflow: hidden; text-overflow: ellipsis; 
 .comp-list { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--text-secondary); }
 
 /* ---------------------------------------------------------------- tiles, details extras */
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 20px 0 16px; width: min(100%, 560px); pointer-events: auto; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 20px 0 16px; width: min(100%, 560px); }
 .tiles.left { margin: 8px 0 16px; }
 .details .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 8px 0 12px; width: 100%; }
 .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; text-align: left; }
 .details .tile { background: var(--surface-0); }
 .tile b { display: block; font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--text-primary); }
 .tile span { font-size: 12px; color: var(--text-secondary); }
-.welcome-links { font-size: 13px; pointer-events: auto; }
+.welcome-links { font-size: 13px; }
 .seq { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; letter-spacing: .04em; color: var(--text-secondary); }
 .seq b { color: var(--text-primary); background: var(--surface-2); border-radius: 3px; padding: 0 2px; }
 .ext { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; font-size: 12px; }
@@ -330,7 +336,57 @@ table.plain code { font-size: 12.5px; }
 .browse-bar { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; flex-wrap: wrap; }
 /* No horizontal scroll container on wide screens, so the header row sticks while the page scrolls. */
 #browse-table { overflow: visible; }
+.browse-bar .dl { margin-left: auto; font-family: inherit; }
 .browse-bar input { flex: 1; min-width: 220px; max-width: 420px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); }
+.noscript { margin: 0; padding: 12px 16px; background: var(--surface-2); }
+kbd { font: inherit; font-size: 12px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--surface-1); }
+
+/* ---------------------------------------------------------------- sequence motif */
+.motif-controls { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 6px; }
+.motif-controls select { padding: 2px 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-0); font-size: 12px; max-width: 100%; }
+.logo { display: block; width: 100%; height: auto; }
+.logo .aa { font-family: Arial, Helvetica, sans-serif; font-weight: 700; }
+.logo .axis { stroke: var(--border); stroke-width: 1; }
+.logo .centre { fill: var(--surface-2); }
+.logo .tick { fill: var(--text-muted); font-size: 9px; }
+.logo .mark { font-size: 11px; font-weight: 700; }
+.fold { margin: 2px 0 10px; }
+.fold > summary { cursor: pointer; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-muted); font-weight: 700; padding: 4px 0; }
+.aa-acid { fill: var(--mod-hne); }
+.aa-base { fill: var(--mod-phospho); }
+.aa-polar { fill: var(--mod-carboxy); }
+.aa-amide { fill: var(--mod-deamidated); }
+.aa-hyd { fill: var(--text-primary); }
+.aa-key { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 11px; color: var(--text-secondary); }
+.aa-key i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; }
+.aa-key .aa-acid { background: var(--mod-hne); }
+.aa-key .aa-base { background: var(--mod-phospho); }
+.aa-key .aa-polar { background: var(--mod-carboxy); }
+.aa-key .aa-amide { background: var(--mod-deamidated); }
+.aa-key .aa-hyd { background: var(--text-primary); }
+
+/* ---------------------------------------------------------------- arcs of the protein track, annotations */
+.track .arc { fill: none; stroke: var(--edge); opacity: .55; cursor: pointer; }
+.track .arc.pep { stroke-dasharray: 4 3; }
+.track .arc:hover, .track .arc.hi { stroke: var(--edge-hi); opacity: 1; }
+.chip.yes { background: color-mix(in srgb, var(--mod-carboxy) 18%, var(--surface-1)); color: var(--text-primary); }
+.chip.alt { background: color-mix(in srgb, var(--mod-dehydrated) 22%, var(--surface-1)); color: var(--text-primary); }
+.note { display: block; }
+.note + .note { margin-top: 2px; }
+
+/* ---------------------------------------------------------------- list dialog */
+dialog { border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px; width: min(560px, 92vw); background: var(--surface-1); color: var(--text-primary); box-shadow: 0 16px 48px rgb(0 0 0 / .25); }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog h2 { margin: 0 0 8px; font-size: 18px; }
+dialog p { color: var(--text-secondary); margin: 0 0 10px; }
+dialog textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-0); color: inherit; font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; resize: vertical; }
+.dialog-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.dialog-actions .grow { flex: 1; }
+.dialog-actions button[type="submit"] { border: 1px solid var(--border); background: var(--surface-0); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.dialog-actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dialog-actions .mini { padding: 0; }
+.copy-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 0; }
+
 .toast {
   position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 60; background: var(--text-primary); color: var(--surface-1);
   padding: 6px 14px; border-radius: 8px; font-size: 13px; box-shadow: 0 6px 18px rgb(0 0 0 / .2);

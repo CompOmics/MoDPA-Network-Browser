@@ -17,16 +17,16 @@
 
   // GraphML opens in Cytoscape (File > Import > Network from File), Gephi, igraph and NetworkX.
   const xml = (v) => String(v).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const NODE_TYPES = { position: "int", unimod_id: "int", leiden_cluster: "int", degree: "int" };
+  const NODE_TYPES = { position: "int", unimod_id: "int", leiden_cluster: "int", degree: "int", uniprot_same_modification: "boolean" };
   const EDGE_TYPES = { cosine_similarity: "double", q_value: "double", same_protein: "boolean",
-    residue_distance: "int", same_tryptic_peptide: "boolean" };
+    residue_distance: "int", same_tryptic_peptide: "boolean", known_interaction: "boolean" };
   X.graphml = (sites, edges, description) => {
     const nodeCols = ["label"].concat(M.NODE_COLS.slice(1));
     const edgeCols = M.EDGE_COLS.slice(8);
     const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">'];
     if (description) out.push(`  <desc>${xml(description)}</desc>`);
     for (const c of nodeCols) out.push(`  <key id="n_${c}" for="node" attr.name="${c}" attr.type="${NODE_TYPES[c] || "string"}"/>`);
-    for (const c of edgeCols) out.push(`  <key id="e_${c}" for="edge" attr.name="${c}" attr.type="${EDGE_TYPES[c]}"/>`);
+    for (const c of edgeCols) out.push(`  <key id="e_${c}" for="edge" attr.name="${c}" attr.type="${EDGE_TYPES[c] || "string"}"/>`);
     out.push('  <graph id="MoDPA" edgedefault="undirected">');
     const data = (prefix, cols, r) =>
       cols.filter((c) => r[c] !== "").map((c) => `<data key="${prefix}_${c}">${xml(r[c])}</data>`).join("");
