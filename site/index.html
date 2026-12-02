@@ -63,8 +63,11 @@
         </select>
       </label>
       <label class="check"><input id="group" type="checkbox" checked> Group sites by protein</label>
+      <p class="hint">The sites of one protein share a gray box with the name of the protein. A protein with a single site
+         in view has no box.</p>
       <label class="check"><input id="labels" type="checkbox" checked> Show labels</label>
       <label class="check"><input id="collapse" type="checkbox"> Collapse proteins</label>
+      <p class="hint">One node per protein instead of one node per site.</p>
       <label class="check"><input id="loose" type="checkbox"> <span id="loose-label">Draw unconnected sites</span></label>
       <p class="hint">Sites of the query that have no association at the current settings. Unless this is ticked, they are
          not drawn, and a button under the network counts and lists them.</p>
@@ -284,8 +287,10 @@ edges &lt;- read.delim("modpa-edges.tsv")</code></pre>
           the partners with the strongest association to a site of the query. A notice above the network gives the number
           of sites that are shown and that match, and the downloads of a view hold the sites that are shown.</dd>
       <dt>Protein box</dt>
-      <dd>A box holds the sites of one protein. A protein with more than <span data-stat="boxmax"></span> sites in view gets no box,
-          so that its sites can follow their own associations.</dd>
+      <dd>With <i>Group sites by protein</i> under <i>Display</i>, the sites of one protein share a gray box with the name of the
+          protein on top. Every protein with two or more sites in view gets a box, whatever their number, and a protein with a
+          single site in view is drawn without one. Inside a box, each site lies on the side of its partners. The layout
+          keeps boxes apart, so that a site inside a box always belongs to the protein of that box.</dd>
       <dt>Collapsed proteins</dt>
       <dd>With <i>Collapse proteins</i> under <i>Display</i>, the network is drawn with one node per protein. Each node is then a pie
           chart of the modifications of its sites, and an edge joins two proteins with at least one association between their sites.</dd>

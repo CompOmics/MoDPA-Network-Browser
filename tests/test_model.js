@@ -98,11 +98,14 @@ for (let k = 1; k <= 40; k++) {
   const sl = L.slots(k);
   ok(sl.length === k && sl.every((a, i) => sl.every((b, j) => i === j || dist(a, b) > 0.8 * L.SPACING)), "slots keep their distance, k = " + k);
 }
-for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `${g1}, ${g2}`]) {
+// The protein with the most sites: its box is the largest that a view can hold.
+const big = [...M.byProt].sort((a, b) => b[1].length - a[1].length)[0][0];
+ok(M.byProt.get(big).length > 100, "the largest protein has more than 100 sites");
+for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `${g1}, ${g2}`, big]) {
   const view = M.buildView(M.parseQuery(text), Object.assign({}, o, { t: 0.7 }));
   const withEdges = new Set(view.edges.flatMap((e) => [e.a, e.b]));
   for (const mode of [{ group: true }, { group: false }, { group: true, loose: true }, { collapse: true }, { collapse: true, loose: true }]) {
-    const p = L.plan(view, Object.assign({ labels: true }, mode)), tag = `${text} ${JSON.stringify(mode)}`;
+    const p = L.plan(view, mode), tag = `${text} ${JSON.stringify(mode)}`;
     const members = p.units.flatMap((u) => u.members);
     ok(new Set(members).size === members.length && members.every((i) => p.units[p.unitOf.get(i)].members.includes(i)), "each site is in one unit: " + tag);
     if (mode.collapse) {
@@ -112,7 +115,12 @@ for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `
       ok(p.unconnected.length === view.nodes.size - withEdges.size && p.rest.every((i) => p.unconnected.includes(i)), "unconnected sites are counted whether drawn or not: " + tag);
       ok(p.network === view.edges.length > 0 && (p.rest.length === 0 || (p.network && !mode.loose)), "sites are left out only next to a network and on request: " + tag);
       ok(p.rest.every((i) => !withEdges.has(i)) && (!view.edges.length || mode.loose || members.every((i) => withEdges.has(i))), "only unconnected sites are left out: " + tag);
-      ok(p.units.every((u) => !u.box || (mode.group && u.members.length >= 2 && u.members.length <= L.BOX_MAX)), "boxes hold 2 to BOX_MAX sites: " + tag);
+      // With grouping, a protein has a box if and only if two or more of its sites are drawn, whatever their number.
+      const drawn = new Map();
+      for (const i of members) drawn.set(N[i].acc, (drawn.get(N[i].acc) || 0) + 1);
+      ok(p.units.every((u) => !!u.box === (!!mode.group && drawn.get(u.acc) >= 2) && u.members.length === (u.box ? drawn.get(u.acc) : 1)),
+        "a box holds all drawn sites of a protein with two or more: " + tag);
+      if (text === big && mode.group) ok(p.units.some((u) => u.box && u.acc === big && u.members.length > 10), "a protein with many sites has a box: " + tag);
     }
     ok(p.links.every((l) => l.a < l.b && l.n >= 1 && l.len > 0), "links join two different units: " + tag);
     // The backbone keeps the connected components of the full set of links.
@@ -127,14 +135,24 @@ for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `
     const pos = p.units.map((u, k) => ({ x: 1000 * (k % 7), y: 1000 * Math.floor(k / 7) })), placed = L.place(p, pos);
     ok(placed.size === members.length, "every drawn site gets a position: " + tag);
     ok(p.units.every((u, k) => u.members.every((i) => dist(placed.get(i), pos[k]) <= L.extent(u.members.length) + 1e-6 || !u.box)), "sites stay in their box: " + tag);
-    // Overlapping units are pushed apart.
+    ok(p.units.every((u, k) => !u.box || u.members.every((i) => Math.abs(placed.get(i).x - pos[k].x) < u.w / 2 && Math.abs(placed.get(i).y - pos[k].y) < u.h / 2)),
+      "the rectangle of a box covers its sites: " + tag);
+    // Overlapping units are moved apart: a box counts as a rectangle, two units without a box as ellipses.
     const heap = L.separate(p.units, p.units.map((u, k) => ({ x: 20 * (k % 17), y: 20 * Math.floor(k / 17) }))); // a crowded start
-    const overlap = (a, b, i, j) => Math.hypot((a.x - b.x) / ((p.units[i].w + p.units[j].w) / 2), (a.y - b.y) / ((p.units[i].h + p.units[j].h) / 2)) < 0.99;
+    const overlap = (a, b, i, j) => {
+      const w = (p.units[i].w + p.units[j].w) / 2, h = (p.units[i].h + p.units[j].h) / 2;
+      return p.units[i].box || p.units[j].box ? Math.abs(a.x - b.x) < w - 0.5 && Math.abs(a.y - b.y) < h - 0.5 : Math.hypot((a.x - b.x) / w, (a.y - b.y) / h) < 0.99;
+    };
     ok(heap.every((a, i) => heap.every((b, j) => j <= i || !overlap(a, b, i, j))), "no overlapping units after separation: " + tag);
+    // So no site lies inside the box of another protein.
+    const apart = L.place(p, heap);
+    ok(p.units.every((u, k) => !u.box || [...apart].every(([i, xy]) => p.unitOf.get(i) === k || Math.abs(xy.x - heap[k].x) >= u.w / 2 || Math.abs(xy.y - heap[k].y) >= u.h / 2)),
+      "no site inside the box of another protein: " + tag);
     // Packing moves whole components and leaves no two of them on top of each other.
-    const packed = L.pack(p.units, p.links, pos);
-    ok(p.links.every((l) => Math.abs(dist(packed[l.a], packed[l.b]) - dist(pos[l.a], pos[l.b])) < 1e-6), "packing keeps the shape of a component: " + tag);
+    const packed = L.pack(p.units, p.links, heap);
+    ok(p.links.every((l) => Math.abs(dist(packed[l.a], packed[l.b]) - dist(heap[l.a], heap[l.b])) < 1e-6), "packing keeps the shape of a component: " + tag);
     ok(packed.every((q) => Number.isFinite(q.x) && Number.isFinite(q.y)), "packed positions are finite: " + tag);
+    ok(packed.every((a, i) => packed.every((b, j) => j <= i || !overlap(a, b, i, j))), "no overlapping units after packing: " + tag);
     ok(p.units.every((u) => !u.box || new Set(u.members.map((i) => `${placed.get(i).x.toFixed(2)},${placed.get(i).y.toFixed(2)}`)).size === u.members.length), "sites of a box do not coincide: " + tag);
   }
 }

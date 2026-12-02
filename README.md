@@ -33,7 +33,7 @@ modification in square brackets: `TP53 S392 [21]`. The legend and the details pa
 modifications.
 
 The layout places a node by its strongest associations, keeps the sites of one protein together in
-a box, and packs separate parts of a network next to each other. Sites of a query without any
+one box, and packs separate parts of a network next to each other. Sites of a query without any
 association are counted on a button under the network instead of being drawn one by one. The address
 of a view records the query and the settings, and the layout of a view is reproducible, so a shared
 link shows the same picture.

@@ -321,7 +321,7 @@
     M.labelBy = state.labelBy;
     view = M.buildView(state.query, opts());
     view.prot = aggregate(view);
-    view.plan = M.layout.plan(view, { group: state.group, collapse: state.collapse, loose: state.loose, labels: state.labels });
+    view.plan = M.layout.plan(view, { group: state.group, collapse: state.collapse, loose: state.loose });
     $("welcome").hidden = true;
     $("viewbar").hidden = false;
     $("tooltip").hidden = true; // the element under the pointer is about to be replaced
@@ -1145,7 +1145,7 @@
       clusters: fmtInt(byCl.size), qmax: D.meta.qmax, minscore: D.meta.minScore.toFixed(2), missed: D.meta.missedCleavages,
       uniprot: D.uniprot.release, known: fmtInt(N.filter((n) => n.known).length), othermod: fmtInt(N.filter((n) => !n.known && n.ann.length).length),
       ppi: fmtInt(E.filter((e) => e.ppi).length), enzyme: fmtInt(E.filter((e) => e.enz).length),
-      mapsites: MAP_MIN_SITES, maplinks: MAP_MIN_LINKS, boxmax: M.layout.BOX_MAX, seedshare: Math.round(100 * M.SEED_SHARE) + "%",
+      mapsites: MAP_MIN_SITES, maplinks: MAP_MIN_LINKS, seedshare: Math.round(100 * M.SEED_SHARE) + "%",
       minnodes: NODES_MIN, maxnodes: fmtInt(NODES_MAX) };
     for (const el of document.querySelectorAll("[data-stat]")) el.textContent = stat[el.dataset.stat];
     for (const a of document.querySelectorAll("a[data-doi]")) { a.href = DOI_URL; a.textContent = a.hasAttribute("data-short") ? "Zenodo" : "doi:" + D.meta.doi; }
@@ -1215,7 +1215,7 @@
   scoreEl.addEventListener("change", () => state.query && render(false));
   const bindCheck = (id) => $(id).addEventListener("change", (ev) => { state[id] = ev.target.checked; state.query && render(false); });
   ["shell", "group", "loose", "pep", "intra"].forEach(bindCheck);
-  // Labels and highlighting change the style only, so the layout stays as it is.
+  // Labels and highlighting change the style only, so the layout stays as it is: it always has room for the labels.
   for (const id of ["labels", "hl"]) {
     $(id).addEventListener("change", (ev) => { state[id] = ev.target.checked; if (cy) cy.style(cyStyle()); if (state.query) writeHash(false); });
   }
@@ -1361,7 +1361,7 @@
     $("examples").onclick = (ev) => { const b = ev.target.closest("button"); if (b) openQuery(ex[+b.dataset.k]); };
   }
 
-  M.ui = { state, cy: () => cy, map: () => mapCy }; // for the browser console and for tests
+  M.ui = { state, cy: () => cy, map: () => mapCy, view: () => view }; // for the browser console and for tests
   readColors();
   fillPages();
   examples();
