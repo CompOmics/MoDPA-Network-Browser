@@ -51,7 +51,7 @@ The complete network is in [`site/data/downloads`](site/data/downloads):
 The network data are distributed under the
 [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 The code in this repository is distributed under the [Apache License 2.0](LICENSE).
-The data and the analysis code are archived on Zenodo: <https://doi.org/10.5281/zenodo.18310674>.
+The data and the analysis code are archived on Zenodo: <https://doi.org/10.5281/zenodo.24922317>.
 
 The annotation columns come from UniProtKB/Swiss-Prot (CC BY 4.0) and are not part of the MoDPA
 analysis; `README.txt` names the release.
@@ -77,7 +77,7 @@ the UniProtKB annotations from `data/`, and writes the data bundle of the browse
 
 ```
 python scripts/build_data.py
-python scripts/build_data.py --edges EDGES.parquet --clusters NODES.parquet --fasta HUMAN.fasta.gz --version 2026-11-24
+python scripts/build_data.py --edges EDGES.parquet --clusters NODES.parquet --fasta HUMAN.fasta.gz --version 2026-12-06
 node tests/test_model.js
 ```
 
@@ -86,6 +86,12 @@ columns `name`, `LeidenCluster` and `Gene`. Node names have the form
 `accession|position|residue|Unimod ID`, for example `P04637|392|S|21`. The script checks every site
 against the FASTA sequence, adds a sequence window to every site, and marks the pairs of sites that
 fit on one tryptic peptide with at most two missed cleavages.
+
+A site that does not match the FASTA points at a protein whose sequence changed in UniProtKB after
+the search. `data/sequence_overrides.fasta` holds the earlier sequence of such a protein, with a
+UniProtKB header, and replaces the FASTA entry. It currently holds RAB12 (Q6IQ22), sequence
+version 3. Sites of these proteins get no UniProtKB annotation, as the annotations follow the
+current sequence.
 
 `scripts/fetch_uniprot.py` downloads the modified residues, cross-links and binary interaction
 partners of all reviewed human UniProtKB entries to `data/uniprot_human_reviewed_<release>.tsv.gz`.

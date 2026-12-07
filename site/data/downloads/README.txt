@@ -1,12 +1,12 @@
 MoDPA: Modification-Dependent Protein Associations
-Network version 2026-11-24 (files written 2026-12-02)
+Network version 2026-12-06 (files written 2026-12-07)
 
 The MoDPA network links post-translational modification (PTM) events whose occupancy
 profiles across public mass spectrometry experiments are similar. A node is a PTM event:
 one modification on one residue of one protein. An edge joins two PTM events with a
 significant positive association (q < 0.05).
 
-7,435 PTM events on 2,292 proteins, 41,313 associations, 703 Leiden clusters.
+5,138 PTM events on 1,731 proteins, 20,843 associations, 624 Leiden clusters.
 
 Files (tab-separated, UTF-8, one header line)
 
@@ -53,6 +53,6 @@ License
   The code is distributed under the Apache License 2.0.
 
 Archive and code
-  Zenodo        https://doi.org/10.5281/zenodo.18310674
+  Zenodo        https://doi.org/10.5281/zenodo.24922317
   Analysis code https://github.com/CompOmics/MoDPAv1.0
   Browser code  https://github.com/CompOmics/MoDPA-Network-Browser
