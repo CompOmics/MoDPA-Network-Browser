@@ -78,7 +78,7 @@ ok(X.nodesTsv(N.map((n) => n.i)) === read("modpa-nodes.tsv"), "nodes TSV differs
 ok(X.edgesTsv(E) === read("modpa-edges.tsv"), "edges TSV differs from the download file");
 const v = M.buildView(M.parseQuery(g1), o), g = X.graphml(v.nodes, v.edges, "a & b <c>");
 ok((g.match(/<node /g) || []).length === v.nodes.size && (g.match(/<edge /g) || []).length === v.edges.length, "GraphML counts");
-ok(g.includes("<desc>a &amp; b &lt;c&gt;</desc>") && !/<data key="[^"]*"><\/data>/.test(g), "GraphML escaping, no empty values");
+ok(g.includes("<!-- a &amp; b &lt;c&gt; -->") && !g.includes("<desc>") &&!/<data key="[^"]*"><\/data>/.test(g), "GraphML escaping, no empty values");
 ok([...g.matchAll(/<data key="([^"]+)"/g)].every((m) => g.includes(`<key id="${m[1]}"`)), "GraphML keys are declared");
 
 // ---- summaries
