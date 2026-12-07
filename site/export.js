@@ -24,7 +24,8 @@
     const nodeCols = ["label"].concat(M.NODE_COLS.slice(1));
     const edgeCols = M.EDGE_COLS.slice(8);
     const out = ['<?xml version="1.0" encoding="UTF-8"?>', '<graphml xmlns="http://graphml.graphdrawing.org/xmlns">'];
-    if (description) out.push(`  <desc>${xml(description)}</desc>`);
+    // A comment, not <desc>: Cytoscape fails on a <desc> before <graph> and takes one inside <graph> as the network name.
+    if (description) out.push(`  <!-- ${xml(description).replace(/--+/g, "-")} -->`);
     for (const c of nodeCols) out.push(`  <key id="n_${c}" for="node" attr.name="${c}" attr.type="${NODE_TYPES[c] || "string"}"/>`);
     for (const c of edgeCols) out.push(`  <key id="e_${c}" for="edge" attr.name="${c}" attr.type="${EDGE_TYPES[c] || "string"}"/>`);
     out.push('  <graph id="MoDPA" edgedefault="undirected">');
