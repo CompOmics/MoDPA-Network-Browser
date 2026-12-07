@@ -78,6 +78,7 @@ the UniProtKB annotations from `data/`, and writes the data bundle of the browse
 ```
 python scripts/build_data.py
 python scripts/build_data.py --edges EDGES.parquet --clusters NODES.parquet --fasta HUMAN.fasta.gz --version 2026-12-06
+node scripts/stamp_assets.js
 node tests/test_model.js
 ```
 
@@ -86,6 +87,11 @@ columns `name`, `LeidenCluster` and `Gene`. Node names have the form
 `accession|position|residue|Unimod ID`, for example `P04637|392|S|21`. The script checks every site
 against the FASTA sequence, adds a sequence window to every site, and marks the pairs of sites that
 fit on one tryptic peptide with at most two missed cleavages.
+
+`scripts/stamp_assets.js` writes a version, derived from the content of each file, behind the file
+names in `site/index.html` (`app.js?v=466db25b`). A browser therefore loads the new file after an
+update instead of a stored copy. Run it after every change to a file in `site/`; the tests fail
+when a version is out of date.
 
 A site that does not match the FASTA points at a protein whose sequence changed in UniProtKB after
 the search. `data/sequence_overrides.fasta` holds the earlier sequence of such a protein, with a
@@ -112,7 +118,7 @@ browser are identical to the download files.
 | `site/app.js` | User interface |
 | `site/vendor/` | Third-party libraries (Cytoscape.js and the fCoSE layout, MIT license); see `VERSIONS.txt` |
 | `site/data/` | Data bundle and download files, written by `scripts/build_data.py` |
-| `scripts/` | Data build and UniProtKB download |
+| `scripts/` | Data build, UniProtKB download and file versions |
 | `tests/` | Checks of the data model and the exports |
 | `data/` | Input files of `scripts/build_data.py` |
 
