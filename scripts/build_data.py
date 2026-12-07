@@ -39,7 +39,7 @@ WINDOW = 7  # residues shown on each side of the modified residue
 MISSED_CLEAVAGES = 2
 DATA_LICENSE = "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
 OVERRIDES = ROOT / "data" / "sequence_overrides.fasta"
-ZENODO_DOI = "10.5281/zenodo.24922317"
+ZENODO_DOI = "10.5281/zenodo.18310673"
 
 # Unimod ID -> display name. Names follow N-runs-per-ptm.csv.gz, as documented in
 # MoDPAv1.0/4-PTM-pairs-annotation/scripts/_common.py; 535 is the LRGG ubiquitin remnant.
