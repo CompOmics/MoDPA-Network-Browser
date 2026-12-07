@@ -38,6 +38,7 @@ WINDOW = 7  # residues shown on each side of the modified residue
 # ionbot searched tryptic peptides with at most two missed cleavages.
 MISSED_CLEAVAGES = 2
 DATA_LICENSE = "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+OVERRIDES = ROOT / "data" / "sequence_overrides.fasta"
 ZENODO_DOI = "10.5281/zenodo.24922317"
 
 # Unimod ID -> display name. Names follow N-runs-per-ptm.csv.gz, as documented in
@@ -272,6 +273,9 @@ def main():
                    key=lambda s: (s.split("|")[0], int(s.split("|")[1]), s))
     index = {n: i for i, n in enumerate(names)}
     fasta = read_fasta(a.fasta, {n.split("|")[0] for n in names})
+    # Proteins whose sequence changed in UniProtKB after the search: the sequence that the positions refer to.
+    older = read_fasta(OVERRIDES, set(fasta)) if OVERRIDES.exists() else {}
+    fasta.update(older)
     features, partners = read_uniprot(a.uniprot)
 
     proteins, nodes, cuts, mismatches = {}, [], {}, []
@@ -294,7 +298,8 @@ def main():
         if not ok:
             mismatches.append(n)
         # UniProtKB annotations of this residue, those of the same modification first.
-        found = sorted(features.get((acc, pos), []) if ok else [], key=lambda f: not same_modification(mod, f[0]))
+        # The annotations follow the current sequence, so they do not apply to a site on an older one.
+        found = sorted(features.get((acc, pos), []) if ok and acc not in older else [], key=lambda f: not same_modification(mod, f[0]))
         same = [f for f in found if same_modification(mod, f[0])]
         for f in found:
             if f not in note_index:

@@ -87,6 +87,12 @@ columns `name`, `LeidenCluster` and `Gene`. Node names have the form
 against the FASTA sequence, adds a sequence window to every site, and marks the pairs of sites that
 fit on one tryptic peptide with at most two missed cleavages.
 
+A site that does not match the FASTA points at a protein whose sequence changed in UniProtKB after
+the search. `data/sequence_overrides.fasta` holds the earlier sequence of such a protein, with a
+UniProtKB header, and replaces the FASTA entry. It currently holds RAB12 (Q6IQ22), sequence
+version 3. Sites of these proteins get no UniProtKB annotation, as the annotations follow the
+current sequence.
+
 `scripts/fetch_uniprot.py` downloads the modified residues, cross-links and binary interaction
 partners of all reviewed human UniProtKB entries to `data/uniprot_human_reviewed_<release>.tsv.gz`.
 The build uses the most recent of these files. Run the script again to move to a newer release.

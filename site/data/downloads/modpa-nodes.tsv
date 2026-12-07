@@ -2892,7 +2892,7 @@ Q6GYQ0|861|S|21	Q6GYQ0	RALGAPA1	Ral GTPase-activating protein subunit alpha-1	86
 Q6IC98|24|S|21	Q6IC98	GRAMD4	GRAM domain-containing protein 4	24	S	Phospho	21	DFLDLAESPNASDTE	6	1	Phosphoserine	true
 Q6ICG6|267|S|21	Q6ICG6	KIAA0930	Uncharacterized protein KIAA0930	267	S	Phospho	21	RVSTGDTSPCGTEED	186	2	Phosphoserine	true
 Q6ICG6|279|S|21	Q6ICG6	KIAA0930	Uncharacterized protein KIAA0930	279	S	Phospho	21	EEDSSPASPMHERVT	186	2	Phosphoserine	true
-Q6IQ22|21|S|21	Q6IQ22	RAB12	Ras-related protein Rab-12	21	S	Phospho	21		185	1		false
+Q6IQ22|21|S|21	Q6IQ22	RAB12	Ras-related protein Rab-12	21	S	Phospho	21	GGGLGAGSPALSGGQ	185	1		false
 Q6IQ23|994|S|21	Q6IQ23	PLEKHA7	Pleckstrin homology domain-containing family A member 7	994	S	Phospho	21	EPELATLSGDMAQPS	9	5		false
 Q6ISB3|211|T|21	Q6ISB3	GRHL2	Grainyhead-like protein 2 homolog	211	T	Phospho	21	LKDDQRSTPDSTYSE	18	1		false
 Q6JBY9|105|S|21	Q6JBY9	RCSD1	CapZ-interacting protein	105	S	Phospho	21	AALLPGASPKSPGLK	3	2	Phosphoserine	true
