@@ -51,7 +51,7 @@ The complete network is in [`site/data/downloads`](site/data/downloads):
 The network data are distributed under the
 [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 The code in this repository is distributed under the [Apache License 2.0](LICENSE).
-The data and the analysis code are archived on Zenodo: <https://doi.org/10.5281/zenodo.24922317>.
+The data and the analysis code are archived on Zenodo: <https://doi.org/10.5281/zenodo.18310673>.
 
 The annotation columns come from UniProtKB/Swiss-Prot (CC BY 4.0) and are not part of the MoDPA
 analysis; `README.txt` names the release.

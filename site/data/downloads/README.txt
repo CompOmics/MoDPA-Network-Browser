@@ -53,6 +53,6 @@ License
   The code is distributed under the Apache License 2.0.
 
 Archive and code
-  Zenodo        https://doi.org/10.5281/zenodo.24922317
+  Zenodo        https://doi.org/10.5281/zenodo.18310673
   Analysis code https://github.com/CompOmics/MoDPAv1.0
   Browser code  https://github.com/CompOmics/MoDPA-Network-Browser
