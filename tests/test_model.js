@@ -157,4 +157,8 @@ for (const text of [g1, "cluster " + M.byCl.keys().next().value, M.modName(1), `
   }
 }
 
+// A browser keeps an old copy of a file unless its address in index.html changes with its content.
+const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
+ok(require("../scripts/stamp_assets.js").stamped(index) === index, "file versions in index.html are current (run: node scripts/stamp_assets.js)");
+
 console.log(`${checks} checks passed (${N.length} sites, ${E.length} edges).`);
