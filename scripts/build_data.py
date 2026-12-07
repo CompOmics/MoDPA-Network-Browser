@@ -17,7 +17,7 @@ with three significant digits, in the bundle and in the TSV files alike.
 
 Usage (the defaults point at the files in data/):
     python scripts/build_data.py
-    python scripts/build_data.py --edges E.parquet --clusters C.parquet --fasta F.fasta.gz --version 2026-11-24
+    python scripts/build_data.py --edges E.parquet --clusters C.parquet --fasta F.fasta.gz --version 2026-12-06
 """
 import argparse
 import bisect
@@ -38,7 +38,7 @@ WINDOW = 7  # residues shown on each side of the modified residue
 # ionbot searched tryptic peptides with at most two missed cleavages.
 MISSED_CLEAVAGES = 2
 DATA_LICENSE = "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
-ZENODO_DOI = "10.5281/zenodo.18310674"
+ZENODO_DOI = "10.5281/zenodo.24922317"
 
 # Unimod ID -> display name. Names follow N-runs-per-ptm.csv.gz, as documented in
 # MoDPAv1.0/4-PTM-pairs-annotation/scripts/_common.py; 535 is the LRGG ubiquitin remnant.
@@ -248,11 +248,11 @@ def newest_uniprot():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--edges", default=str(ROOT / "data" / "2026-11-24-MoDPA-edges 1.parquet"))
-    ap.add_argument("--clusters", default=str(ROOT / "data" / "2026-11-24-MoDPA-nodes 1.parquet"))
+    ap.add_argument("--edges", default=str(ROOT / "data" / "2026-12-06-MoDPA-edges.parquet"))
+    ap.add_argument("--clusters", default=str(ROOT / "data" / "2026-12-06-MoDPA-nodes.parquet"))
     ap.add_argument("--fasta", default=str(ROOT / "data" / "human_UP000005640.fasta.gz"))
     ap.add_argument("--uniprot", default=newest_uniprot(), help="file written by scripts/fetch_uniprot.py")
-    ap.add_argument("--version", default="2026-11-24", help="version of the network, shown in the browser")
+    ap.add_argument("--version", default="2026-12-06", help="version of the network, shown in the browser")
     ap.add_argument("--out", default=str(ROOT / "site" / "data"))
     a = ap.parse_args()
     self_check()

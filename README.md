@@ -51,7 +51,7 @@ The complete network is in [`site/data/downloads`](site/data/downloads):
 The network data are distributed under the
 [Creative Commons Attribution 4.0 International license (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 The code in this repository is distributed under the [Apache License 2.0](LICENSE).
-The data and the analysis code are archived on Zenodo: <https://doi.org/10.5281/zenodo.18310674>.
+The data and the analysis code are archived on Zenodo: <https://doi.org/10.5281/zenodo.24922317>.
 
 The annotation columns come from UniProtKB/Swiss-Prot (CC BY 4.0) and are not part of the MoDPA
 analysis; `README.txt` names the release.
@@ -77,7 +77,7 @@ the UniProtKB annotations from `data/`, and writes the data bundle of the browse
 
 ```
 python scripts/build_data.py
-python scripts/build_data.py --edges EDGES.parquet --clusters NODES.parquet --fasta HUMAN.fasta.gz --version 2026-11-24
+python scripts/build_data.py --edges EDGES.parquet --clusters NODES.parquet --fasta HUMAN.fasta.gz --version 2026-12-06
 node tests/test_model.js
 ```
 
